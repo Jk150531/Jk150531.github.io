@@ -1138,6 +1138,38 @@ function fmtDur(h){
   return M===0? `${H}h` : `${H}h${M}m`;
 }
 
+/* ---- 当前位置：起点没说就用它（城市级即可，具体到哪个楼不要求） ---- */
+const GEO = {ok:false, city:'', lat:0, lng:0, acc:0};
+let GEO_P=null;
+function geoReady(waitMs){
+  if(!navigator.geolocation || location.protocol==='file:') return Promise.resolve(false);
+  if(GEO.ok) return Promise.resolve(true);
+  if(GEO_P) return GEO_P;
+  GEO_P=new Promise(res=>{
+    let fin=false;
+    const done=v=>{ if(!fin){ fin=true; res(v); } };
+    try{
+      navigator.geolocation.getCurrentPosition(p=>{
+        GEO.lat=p.coords.latitude; GEO.lng=p.coords.longitude;
+        GEO.acc=Math.round(p.coords.accuracy||0);
+        let best='', bd=1e9;
+        Object.keys(CT).forEach(k=>{
+          const d=hav([GEO.lat,GEO.lng], CT[k]);
+          if(d<bd){ bd=d; best=k; }
+        });
+        if(bd<260){ GEO.city=best; GEO.ok=true; }
+        done(GEO.ok);
+        if(GEO.ok && (typeof pending==='undefined' || !pending)){
+          const s=document.getElementById('vSub');
+          if(s) s.innerHTML='起点不说就按你现在的位置：<b>'+best+'</b>（±'+GEO.acc+'m，只到城市级）。';
+        }
+      }, ()=>done(false), {timeout:8000, maximumAge:600000});
+    }catch(e){ done(false); }
+    setTimeout(()=>done(GEO.ok), waitMs||1600);
+  });
+  return GEO_P;
+}
+
 function parseTrip(raw){
   const t = raw.replace(/[\s，,。、；;！!？?]/g,'');
   const out = {from:'',to:'',date:'',dateShort:'',people:'',bag:'',deadline:'',goal:'',raw:raw};
@@ -1152,7 +1184,7 @@ function parseTrip(raw){
   else if(uniq.length===1){
     const m = t.match(/(?:到|去|飞|往)([\u4e00-\u9fa5]{2,4})/);
     if(m && CT[m[1]] && m[1]!==uniq[0].c){ out.to=m[1]; out.from=uniq[0].c; }
-    else { out.to=uniq[0].c; out.from=HOME_CITY; }
+    else { out.to=uniq[0].c; out.from = GEO.ok ? GEO.city : HOME_CITY; out.fromGeo = GEO.ok; }
   }
 
   // 日期
@@ -1232,7 +1264,7 @@ function parseTrip(raw){
 
 function briefOf(info){
   return [
-    {k:'从', v:info.from},
+    {k:'从', v:info.from + (info.fromGeo && GEO.ok ? '（当前位置）' : '')},
     {k:'到', v:info.to},
     {k:'出发', v: info.dateShort ? (info.dateShort + (info.timeConf==='fuzzy'&&info.dateNote ? '（'+info.dateNote+'）' : '')) : ''},
     {k:'人数', v:info.people},
@@ -1243,7 +1275,8 @@ function briefOf(info){
 }
 
 function buildTrip(info, ai){
-  const A=CT[info.from], B=CT[info.to];
+  const A = (info.fromGeo && GEO.ok) ? [GEO.lat, GEO.lng] : CT[info.from];
+  const B=CT[info.to];
   const dist = hav(A,B);
   const MODE = dist<260 ? 'drive' : dist<900 ? 'train' : 'flight';
   const MN   = MODE==='flight'?'飞机' : MODE==='train'?'高铁' : '自驾';
@@ -1486,6 +1519,7 @@ async function commit(txt){
     try{ ai = await askLLM(txt); sub.textContent='模型已回，正在算地图与时间轴'; }
     catch(e){ sub.innerHTML='模型没通（'+e.message+'），这次先用本地规则出方案'; }
   }
+  await geoReady(1800);
   let info = parseTrip(txt);
   if(ai){
     if(ai.from && CT[ai.from]) info.from = ai.from;
@@ -1678,6 +1712,7 @@ renderBrief();
 aiBind();
 initVoice();
 resetHead();
+geoReady();
 /* 有实查快照的航线，首页直接上实查方案，替掉示例价 */
 (function seedLib(){
   const lib = PRICE_LIB['北京|海口']; if(!lib) return;
