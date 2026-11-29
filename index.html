@@ -1675,6 +1675,18 @@ renderBrief();
 aiBind();
 initVoice();
 resetHead();
+/* 有实查快照的航线，首页直接上实查方案，替掉示例价 */
+(function seedLib(){
+  const lib = PRICE_LIB['北京|海口']; if(!lib) return;
+  const info = {from:'北京', to:'海口', date:lib.snapDate, dateShort:lib.snapDate.slice(5),
+                people:'1 人', departAt:'', bag:'', deadline:'', goal:''};
+  const t = buildTrip(info, null);
+  if(!t) return;
+  t.id='seedlib';
+  const i = TRIPS.findIndex(x=>x.id==='hk');
+  if(i>=0) TRIPS.splice(i,1);
+  TRIPS.unshift(t); cur='seedlib';
+})();
 const QS = new URLSearchParams(location.search).get('q');
 if(QS) setTimeout(()=>commit(QS), 300);
 if(initMaps()){ paint(); window.addEventListener('resize',()=>{m1.invalidateSize();m2.invalidateSize();}); }
