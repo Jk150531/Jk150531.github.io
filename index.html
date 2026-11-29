@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -1376,8 +1376,13 @@ from 出发城市中文；to 到达城市中文（地点是硬信息，必须尽
 }
 
 /* ---- 语音识别 ---- */
-let rec=null, listening=false, buf='', pressAt=0, retryTip='';
+let listening=false, pressAt=0, buf='', retryTip='';
+let recDone=null, mr=null, stream=null, chunks=[], holdTimer=0, asrPipe=null, asrPromise=null, asrState='idle';
 const micEl = ()=>document.getElementById('micBtn');
+
+/* 繁体→简体（whisper 中文输出常是繁体，城市表与正则只认简体） */
+const T2S={'從':'从','這':'这','個':'个','點':'点','後':'后','飛':'飞','機':'机','時':'时','間':'间','來':'来','東':'东','門':'门','車':'车','價':'价','較':'较','說':'说','話':'话','幾':'几','條':'条','萬':'万','緊':'紧','張':'张','達':'达','縣':'县','鄉':'乡','號':'号','還':'还','會':'会','開':'开','關':'关','們':'们','對':'对','與':'与','為':'为','內':'内','裡':'里','裏':'里','長':'长','區':'区','國':'国','濟':'济','環':'环','線':'线','鐵':'铁','動':'动','過':'过','進':'进','兩':'两','買':'买','賣':'卖','塊':'块','錢':'钱','準':'准','確':'确','認':'认','識':'识','試':'试','應':'应','該':'该','現':'现','實':'实','際':'际','發':'发','給':'给','嗎':'吗','麼':'么','樣':'样','讓':'让','當':'当','選':'选','擇':'择','換':'换','帶':'带','幫':'帮','請':'请','謝':'谢','誰':'谁','週':'周','鐘':'钟','場':'场','廣':'广','廈':'厦','慶':'庆','貴':'贵','陽':'阳','漢':'汉','島':'岛','連':'连','爾':'尔','濱':'滨','烏':'乌','魯':'鲁','齊':'齐','蘭':'兰','銀':'银','濱':'滨','寧':'宁','薩':'萨','莊':'庄','溫':'温','麗':'丽','臺':'台','運':'运','託':'托','經':'经','艙':'舱','訂':'订','購':'购','轉':'转','䖝':'虫','兒':'儿','著':'着','於':'于','綫':'线','廁':'厕','厠':'厕'};
+function t2s(s){ let o=String(s||''); for(const k in T2S){ if(o.indexOf(k)>=0) o=o.split(k).join(T2S[k]); } return o; }
 
 function renderVChips(info){
   const when = info.date ? (info.dateShort + (info.dateNote && info.timeConf==='fuzzy' ? ' · '+info.dateNote : '')) : '';
@@ -1499,106 +1504,67 @@ async function commit(txt){
           : `四个时段各一套，地图、时间轴、体力都算好了。<b>班次待核</b>，发我一句话我去查。`);
 }
 
+/* ---- 语音：用系统自带的语音输入（手机键盘麦克风 / 电脑 Win+H），网页里不下载模型 ---- */
+const IS_MOBILE = /Mobi|Android|iPhone|iPad|HarmonyOS|MicroMessenger/i.test(navigator.userAgent);
+
+function typeHintText(){
+  return IS_MOBILE
+    ? '点键盘右下角的 🎤 说话（有些输入法长按空格也能说），说完点「出方案」'
+    : '按 Win+H 打开系统听写，说完点「出方案」；不想说就直接打字';
+}
+
+function showTypeHint(){
+  const bar = document.getElementById('typeBar');
+  if(!bar) return;
+  let h = document.getElementById('typeHint');
+  if(!h){
+    h = document.createElement('div');
+    h.id = 'typeHint';
+    h.style.cssText = 'display:none;margin:-4px 0 10px;padding:9px 12px;border-radius:10px;background:#0d2540;color:#dceaf7;font-size:12px;line-height:1.6;box-shadow:0 6px 18px rgba(13,37,64,.18)';
+    bar.parentNode.insertBefore(h, bar.nextSibling);
+  }
+  h.innerHTML = '🎤 ' + typeHintText();
+  h.style.display = 'block';
+}
+
 function askType(){
   const bar=document.getElementById('typeBar'), inp=document.getElementById('typeInput');
   if(!bar || !inp) return;
   bar.classList.add('on');
-  setTimeout(()=>inp.focus(),60);
+  showTypeHint();
+  inp.focus();
+  setTimeout(()=>{ try{ inp.focus(); }catch(e){} }, 120);
   if(bar.dataset.bind) return;
   bar.dataset.bind='1';
-  const go=()=>{ const v=inp.value.trim(); if(!v) return; inp.value=''; bar.classList.remove('on'); commit(v); };
+  const go=()=>{
+    const v=inp.value.trim(); if(!v) return;
+    inp.value=''; bar.classList.remove('on');
+    const h=document.getElementById('typeHint'); if(h) h.style.display='none';
+    commit(v);
+  };
   const btn=document.getElementById('typeGo'); if(btn) btn.onclick=go;
   inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); go(); } });
 }
-function resetHead(){
-  document.getElementById('vHead').innerHTML='按住说话，说一遍行程<em>说完直接出方案</em>';
-  document.getElementById('vSub').textContent='只要有「从哪到哪 + 哪天」；人数、行李、目的不说也行，缺了我再问你。';
-}
 
-function stopUI(){
-  listening=false;
-  const m=micEl(); if(m) m.classList.remove('on');
+function resetHead(){
+  document.getElementById('vHead').innerHTML='说一遍行程<em>点开就能说</em>';
+  document.getElementById('vSub').innerHTML = IS_MOBILE
+    ? '点喇叭弹出键盘，点键盘右下角 🎤 说「从北京到海口，明天早上八点，三个人」，说完点「出方案」。'
+    : '点喇叭后按 Win+H 说一句，说完点「出方案」；地点和日期必须说，人数行李缺了我再问。';
 }
 
 function initVoice(){
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const m = micEl();
   if(!m) return;
-
-  if(!SR){
-    document.getElementById('vHead').innerHTML = '点喇叭或右边「打字」，说一遍行程<em>这台浏览器不支持语音识别</em>';
-    m.onclick = askType;
-    const kb0 = document.getElementById('vkbd'); if(kb0) kb0.onclick = askType;
-    return;
-  }
-
-  rec = new SR();
-  rec.lang='zh-CN'; rec.interimResults=true; rec.continuous=false; rec.maxAlternatives=1;
-
-  rec.onresult = e=>{
-    let interim='', fin='';
-    for(let i=e.resultIndex;i<e.results.length;i++){
-      const r=e.results[i];
-      if(r.isFinal) fin += r[0].transcript; else interim += r[0].transcript;
-    }
-    buf = (buf + ' ' + fin).trim();
-    document.getElementById('vSub').innerHTML = `<b>${(buf+' '+interim).trim()}</b>`;
-  };
-  rec.onerror = e=>{
-    stopUI();
-    const map={
-      'not-allowed':'麦克风被系统或浏览器拦下了。点「允许」后，再按一次喇叭就行',
-      'service-not-allowed':'麦克风只对 https 页面开放，切到线上地址再试',
-      'network':'语音通道连不上网，再按一次重试，或者点右边「打字」',
-      'no-speech':'这回没听到你说话，再按一次喇叭，按住多说两句',
-      'aborted':'被打断了，再按一次就行'
-    };
-    retryTip = map[e.error] || ('没听成（'+e.error+'），再按一次喇叭');
-    document.getElementById('vHead').innerHTML = '再按一次喇叭' + '<em>' + retryTip + '</em>';
-    document.getElementById('vSub').innerHTML = '说慢一点、按住别松手；也可以点右边「打字」。';
-    setTimeout(()=>{ if(!listening) resetHead(); }, 6000);
-  };
-
-  const kb = document.getElementById('vkbd');
-  if(kb) kb.onclick = askType;
-  rec.onend = ()=>{
-    const had = buf.trim();
-    stopUI();
-    if(had) commit(buf);
-    else { document.getElementById('vHead').innerHTML='没收到声音<em>再按一次喇叭，按住说完整一句</em>'; }
-  };
-
-  const start = ev=>{
-    if(ev) ev.preventDefault();
-    if(listening) return;
-    buf=''; retryTip=''; listening=true; pressAt=Date.now();
-    m.classList.add('on');
-    document.getElementById('vHead').innerHTML='在听…松开就出方案';
-    document.getElementById('vSub').textContent='说吧，我在记。';
-    try{ rec.start(); }
-    catch(e){
-      stopUI();
-      document.getElementById('vHead').innerHTML='没启动起来<em>再按一次喇叭</em>';
-      document.getElementById('vSub').innerHTML='麦克风还在上一次的状态里，稍等半秒再按。';
-    }
-  };
-  const end = ev=>{
-    if(ev) ev.preventDefault();
-    if(!listening) return;
-    if(Date.now()-pressAt < 600) return;   // 手滑点一下就松，不当成说完了
-    try{ rec.stop(); }catch(e){}
-  };
-
-  m.addEventListener('pointerdown', start);
-  m.addEventListener('pointerup', end);
-  m.addEventListener('pointercancel', end);
-  m.addEventListener('pointerleave', e=>{ if(listening) end(e); });
+  m.addEventListener('click', e=>{ e.preventDefault(); askType(); });
+  const kb=document.getElementById('vkbd'); if(kb) kb.onclick = askType;
 }
 
 /* 启动 */
 renderBrief();
 aiBind();
 initVoice();
+resetHead();
 const QS = new URLSearchParams(location.search).get('q');
 if(QS) setTimeout(()=>commit(QS), 300);
 if(initMaps()){ paint(); window.addEventListener('resize',()=>{m1.invalidateSize();m2.invalidateSize();}); }
