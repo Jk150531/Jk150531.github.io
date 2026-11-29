@@ -1054,9 +1054,10 @@ function paint(){
   const wb=$("#warnBar");
   if(T.warn){ wb.className='warnbar on'; wb.innerHTML=T.warn; }
   else { wb.className='warnbar'; wb.innerHTML=''; }
-  document.querySelector('.maps').classList.toggle('one', !!T.generic);
+  const hasSide = !!(p.near && p.near.length);
+  document.querySelector('.maps').classList.toggle('one', !hasSide);
   renderTripbar(); renderTabs(); renderMetrics(p); renderSum(p); renderPlan(p); renderBrief();
-  if(mapReady){ m1.invalidateSize(); drawMain(p); if(!T.generic){ drawSide(p); drawArr(p); } }
+  if(mapReady){ m1.invalidateSize(); drawMain(p); if(hasSide){ drawSide(p); drawArr(p); } }
 }
 
 /* ============ 需求摘要（只读，随对话更新） ============ */
@@ -1311,7 +1312,9 @@ function buildTrip(info, ai){
       sub:`市区 → ${s.mode==='taxi'?'打车去':'地铁/公交去'}${HUB} → ${s.exact?(s.no+' '+(s.stop===0?'直飞':'中转'+s.stop+'次')):('按 '+hhmm(s.h)+' 时段出行')} → ${info.to} → 到站按需打车/公交/单车`,
       metric:{time:totalTxt, timeNote:`${hhmm(out)} → ${hhmm(arrive)}`, money:moneyVal, moneyNote:moneyNote,
               effort:s.eff, effortNote:`步行 500m · 换乘 ${MODE==='flight'?1:2} 次${s.mode==='taxi'?' · 打车代步':' · 含地铁换乘'}`},
-      verdict: (ai && ai.reasons && ai.reasons[i]) ? {cls:'good', text:String(ai.reasons[i]).slice(0,24)} : s.verdict,
+      verdict: (ai && ai.reasons && ai.reasons[i]) ? {cls:'good', text:String(ai.reasons[i]).slice(0,24)}
+        : {cls: s.exact?'good':'tight',
+           text: !s.exact ? '参考价 · 要查实' : (i===0 ? '全天最低价' : (s.stop===0 ? '直飞 · 少折腾' : '中转 · 更便宜'))},
       aiNote: (ai && ai.reasons && ai.reasons[i]) ? String(ai.reasons[i]).slice(0,24) : '',
       chips:[{t:(s.exact?s.no+' · '+s.dep+'–'+s.arr:'时段参考 '+hhmm(s.h)),c:s.exact?'verified':'calc'},
              {t:'接驳：打车/地铁/公交/单车',c:'calc'},
