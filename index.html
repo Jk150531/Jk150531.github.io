@@ -4,9 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>出行方案器 · 全交通方式</title>
-<link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://lib.baomitu.com/leaflet/1.9.4/leaflet.css">
+<link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;600&display=swap">
-<script src="https://fastly.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://lib.baomitu.com/leaflet/1.9.4/leaflet.js"></script>
+<script>if(!window.L){document.write('<script src="https://fastly.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"><\/script>');}</script>
 <style>
 :root{
   --bg:#f2f4f7;--card:#fff;--ink:#0d1a26;--ink2:#5a6b7b;--line:#e3e8ee;
@@ -224,6 +226,12 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
 .vchips span.ok{background:rgba(10,160,110,.35)}
 .vkbd{border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.1);color:#dbeaf7;font-size:11.5px;border-radius:15px;padding:7px 14px;cursor:pointer;white-space:nowrap;flex:0 0 auto;font-family:inherit;transition:.15s}
 .vkbd:hover{background:rgba(255,255,255,.2)}
+.typebar{display:none;gap:8px;align-items:center;margin:0 0 10px;padding:0 2px}
+.typebar.on{display:flex}
+.typebar input{flex:1 1 auto;min-width:0;background:rgba(255,255,255,.94);border:1px solid rgba(120,190,255,.5);border-radius:10px;padding:9px 12px;font-size:13px;color:#12314f;font-family:inherit;outline:none}
+.typebar input:focus{border-color:#4ea3ff;box-shadow:0 0 0 3px rgba(78,163,255,.18)}
+.typebar .go{flex:0 0 auto;background:linear-gradient(135deg,#2f9bff,#0d6efd);color:#fff;border:0;border-radius:10px;padding:9px 16px;font-size:13px;cursor:pointer;font-family:inherit}
+.typebar .go:hover{filter:brightness(1.08)}
 .aimodal{position:fixed;inset:0;background:rgba(8,20,34,.55);z-index:3000;display:none;align-items:center;justify-content:center;padding:20px}
 .aimodal.on{display:flex}
 .aibox{background:#fff;border-radius:16px;padding:18px 20px;width:100%;max-width:420px;box-shadow:0 18px 48px rgba(8,20,34,.3)}
@@ -260,6 +268,10 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
     <button class="vkbd" id="vkbd">打字</button>
     <button class="vkbd" id="aiBtn" title="接入大模型">⚙</button>
   </section>
+  <div class="typebar" id="typeBar">
+    <input id="typeInput" type="text" placeholder="也可以直接打字：明天从北京去海口" autocomplete="off">
+    <button class="go" id="typeGo">出方案</button>
+  </div>
 
   <div class="warnbar" id="warnBar"></div>
 
@@ -325,13 +337,13 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
   <div class="aimodal" id="aiModal">
     <div class="aibox">
       <h4>接入大模型 <span id="aiState">未配置</span></h4>
-      <p class="ainote">填一个 OpenAI 兼容接口就行。填了以后，说一句话由模型解析需求再出方案；不填则用页面里的本地规则引擎。</p>
-      <label>接口地址<input id="aiBase" placeholder="https://api.openai.com/v1"></label>
-      <label>模型名<input id="aiModel" placeholder="gpt-4o-mini"></label>
-      <label>API Key<input id="aiKey" type="password" placeholder="sk-..."></label>
+      <p class="ainote">默认已经接好内置的免费模型（免 key 公开端点），开箱就能用，不用填。想换成自己的接口，在这里覆盖；注意自己的接口必须允许网页跨域调用。清空后自动回到内置模型。</p>
+      <label>接口地址<input id="aiBase" placeholder="https://text.pollinations.ai"></label>
+      <label>模型名<input id="aiModel" placeholder="openai"></label>
+      <label>API Key<input id="aiKey" type="password" placeholder="不填就用内置"></label>
       <div class="airow">
         <button id="aiSave" class="prim">保存</button>
-        <button id="aiClear">清除</button>
+        <button id="aiClear">恢复内置</button>
         <button id="aiClose">关闭</button>
       </div>
     </div>
@@ -1117,17 +1129,37 @@ function parseTrip(raw){
 
   // 日期
   const now = new Date();
-  const rel = {'今天':0,'明天':1,'后天':2,'大后天':3};
-  let d=null;
-  for(const k in rel){ if(t.includes(k)){ d=new Date(now.getTime()+rel[k]*864e5); break; } }
+  const rel = {'大后天':3,'后天':2,'明天':1,'今天':0};
+  let d=null, conf='none', note='';
+  for(const k in rel){ if(t.includes(k)){ d=new Date(now.getTime()+rel[k]*864e5); conf='exact'; note=k; break; } }
   const md = t.match(/(\d{1,2})[月\.](\d{1,2})[日号]?/) || t.match(/(\d{1,2})号/);
   if(!d && md){
     if(md.length===3) d = new Date(now.getFullYear(), +md[1]-1, +md[2]);
     else d = new Date(now.getFullYear(), now.getMonth(), +md[1]);
+    conf='exact'; note=`${md[0]}`;
   }
-  if(!d) d = new Date(now.getTime()+864e5);
-  out.date = `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
-  out.dateShort = `${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+  if(!d){
+    const wk = t.match(/(下|这|本)?(?:周|星期|礼拜)([一二三四五六日天])/);
+    if(wk){
+      const idx={'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'日':0,'天':0}[wk[2]];
+      let delta=((idx-now.getDay())+7)%7 + (wk[1]==='下'?7:0);
+      if(delta===0) delta=7;
+      d=new Date(now.getTime()+delta*864e5); conf='fuzzy'; note=`按${wk[1]||''}${wk[2]?'周'+wk[2]:''}（可改）`;
+    }
+  }
+  if(!d){
+    if(/下个?月|下月/.test(t)){ d=new Date(now.getFullYear(), now.getMonth()+1, 1); conf='fuzzy'; note='按下月1号（可改）'; }
+    else if(/月底/.test(t)){ d=new Date(now.getFullYear(), now.getMonth()+1, 0); conf='fuzzy'; note='按月底（可改）'; }
+    else if(/下周|下星期|下礼拜/.test(t)){ let dd=((1-now.getDay())+7)%7+7; d=new Date(now.getTime()+dd*864e5); conf='fuzzy'; note='按下周一（可改）'; }
+    else if(/这周|本周|周末/.test(t)){ let dd=((6-now.getDay())+7)%7; if(!dd) dd=7; d=new Date(now.getTime()+dd*864e5); conf='fuzzy'; note='按本周六（可改）'; }
+  }
+  if(!d){ out.date=''; out.dateShort=''; }
+  else {
+    out.date = `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+    out.dateShort = `${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+  }
+  out.timeConf = conf;   // exact / fuzzy / none
+  out.dateNote = note;
 
   // 人数
   const cn={'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8};
@@ -1145,6 +1177,17 @@ function parseTrip(raw){
   else if(/下午/.test(t)) out.deadline = '18:00 前到';
   else if(/晚上到|夜里到/.test(t)) out.deadline = '22:00 前到';
 
+  // 期望出发钟点（不是"之前到"那种硬死线时）
+  out.departAt = '';
+  if(!dm){
+    const tm = t.match(/(早上|上午|中午|下午|傍晚|晚上|夜里)?(\d{1,2})[点:：](\d{1,2})?/);
+    if(tm){
+      let h=+tm[2]; const mm=+(tm[3]||0);
+      if(/下午|傍晚|晚上|夜里/.test(tm[1]||'') && h<12) h+=12;
+      if(h<24) out.departAt = pad2(h)+':'+pad2(mm);
+    }
+  }
+
   // 目的
   if(/开会|办事|出差|上班|面试|签合同/.test(t)) out.goal = '办事 · 赶时间';
   else if(/旅游|度假|玩|回家|探亲/.test(t)) out.goal = '度假 · 舒适优先';
@@ -1157,7 +1200,7 @@ function briefOf(info){
   return [
     {k:'从', v:info.from},
     {k:'到', v:info.to},
-    {k:'出发', v:info.date},
+    {k:'出发', v: info.dateShort ? (info.dateShort + (info.timeConf==='fuzzy'&&info.dateNote ? '（'+info.dateNote+'）' : '')) : ''},
     {k:'人数', v:info.people},
     {k:'行李', v:info.bag},
     {k:'最晚到', v:info.deadline},
@@ -1168,7 +1211,12 @@ function briefOf(info){
 function buildTrip(info, ai){
   const A=CT[info.from], B=CT[info.to];
   const dist = hav(A,B);
-  const fh = Math.max(1.1, dist/780);
+  const MODE = dist<260 ? 'drive' : dist<900 ? 'train' : 'flight';
+  const MN   = MODE==='flight'?'飞机' : MODE==='train'?'高铁' : '自驾';
+  const HUB  = MODE==='flight'?'机场' : MODE==='train'?'车站' : '集合点';
+  const fh = MODE==='flight'? Math.max(1.1, dist/780)
+           : MODE==='train' ? Math.max(1.0, dist/250 + 0.5)
+           : Math.max(1.0, dist/85);
   const slots = [
     {h:7.0,  pill:'主选',   mode:'taxi',  eff:12, tag:'早班 · 上午就到', verdict:{cls:'good',text:'推荐 · 到得早，当天能用'}},
     {h:10.0, pill:'备选 A', mode:'metro', eff:25, tag:'上午班 · 不用早起', verdict:{cls:'good',text:'舒服，但多走一段'}},
@@ -1186,12 +1234,12 @@ function buildTrip(info, ai){
     return {
       id:'g'+i, no:'0'+(i+1), pill:s.pill,
       title:`${info.from} → ${info.to} · ${s.tag}`, code:'待核',
-      sub:`市区 → ${s.mode==='taxi'?'打车去机场':'地铁去机场'} → 直飞 ${info.to} → 落地打车进市区`,
+      sub:`市区 → ${s.mode==='taxi'?'打车去':'地铁/公交去'}${HUB} → ${MODE==='flight'?'直飞':MODE==='train'?'坐高铁':'走高速'} ${info.to} → 到站按需打车/公交/单车`,
       metric:{time:totalTxt, timeNote:`${hhmm(out)} → ${hhmm(arrive)}`, money:'待核', moneyNote:'需查当日票价',
-              effort:s.eff, effortNote:mNote},
+              effort:s.eff, effortNote:`步行 500m · 换乘 ${MODE==='flight'?1:2} 次${s.mode==='taxi'?' · 打车代步':' · 含地铁换乘'}`},
       verdict: (ai && ai.reasons && ai.reasons[i]) ? {cls:'good', text:String(ai.reasons[i]).slice(0,24)} : s.verdict,
       aiNote: (ai && ai.reasons && ai.reasons[i]) ? String(ai.reasons[i]).slice(0,24) : '',
-      chips:[{t:'班次未核',c:'unk'},{t:'时刻为推算',c:'calc'},{t:'票价未查',c:'unk'}],
+      chips:[{t:MN+' · 班次未核',c:'unk'},{t:'接驳：打车/地铁/公交/单车',c:'calc'},{t:'票价未查',c:'unk'}],
       mainRoute:`${info.from} → ${info.to}`,
       sideTitle:'', sideSub:'',
       summary:[
@@ -1205,24 +1253,24 @@ function buildTrip(info, ai){
         {p:B, code:info.to, tm:hhmm(land), cls:'arr'}
       ],
       nearPins:[], far:[
-        {mode:'flight', a:A, b:B, label:`${info.from} → ${info.to}`, time:'时刻待核'}
+        {mode:(MODE==='flight'?'flight':'rail'), a:A, b:B, label:`${info.from} → ${info.to}`, time:'时刻待核'}
       ], near:[],
       t0:Math.floor(out)-0.3, t1:Math.ceil(arrive)+0.2,
       segments:[
-        {s:out, e:s.h-1.25, cls:(s.mode==='taxi'?'taxi':'metro'), n:s.mode==='taxi'?'打车':'地铁', m:`去机场 ${Math.round(feed*60)}min`},
-        {s:s.h-1.25, e:s.h-0.5, cls:'metro', n:'值机安检', m:'柜台'},
-        {s:s.h-0.5, e:s.h, cls:'spare', n:'候机 30min', m:'登机口'},
-        {s:s.h, e:land, cls:'flight', n:'直飞', m:`${hhmm(s.h)} → ${hhmm(land)}`},
-        {s:land, e:arrive, cls:'taxi', n:'进城', m:'打车 35min'}
+        {s:out, e:s.h-1.25, cls:(s.mode==='taxi'?'taxi':'metro'), n:s.mode==='taxi'?'打车':'地铁/公交', m:`去${HUB} ${Math.round(feed*60)}min`},
+        {s:s.h-1.25, e:s.h-0.5, cls:'metro', n:MODE==='flight'?'值机安检':'进站安检', m:MODE==='flight'?'柜台':'闸机'},
+        {s:s.h-0.5, e:s.h, cls:'spare', n:MODE==='flight'?'候机 30min':'候车 30min', m:MODE==='flight'?'登机口':'检票口'},
+        {s:s.h, e:land, cls:'flight', n:MODE==='flight'?'直飞':MODE==='train'?'高铁':'自驾', m:`${hhmm(s.h)} → ${hhmm(land)}`},
+        {s:land, e:arrive, cls:'taxi', n:'进市区', m:'打车/公交 35min'}
       ],
-      deadmarks:[{at:s.h-0.5, label:`${hhmm(s.h-0.5)} 值机截止`}],
+      deadmarks:[{at:s.h-0.5, label:`${hhmm(s.h-0.5)} ${MODE==='flight'?'值机':'停止检票'}截止`}],
       steps:[
-        {t:hhmm(out), w:`出门，${s.mode==='taxi'?'打车去机场':'地铁去机场'}`, d:`约 ${Math.round(feed*60)} 分钟`, s:{cls:'n',t:'推算'}},
-        {t:hhmm(s.h-1.25), w:'到机场值机安检', d:'柜台', s:{cls:'n',t:'推算'}},
-        {t:hhmm(s.h-0.5), w:'值机截止', d:'硬线', s:{cls:'b',t:'推算'}},
-        {t:hhmm(s.h), w:'起飞', d:`直飞 ${info.to}`, s:{cls:'n',t:'待核'}},
-        {t:hhmm(land), w:'落地', d:'美兰/机场', s:{cls:'n',t:'待核'}},
-        {t:hhmm(arrive), w:'进市区', d:'打车 35min', s:{cls:'n',t:'推算'}}
+        {t:hhmm(out), w:`出门，${s.mode==='taxi'?'打车':'坐地铁/公交'}去${HUB}`, d:`约 ${Math.round(feed*60)} 分钟`, s:{cls:'n',t:'推算'}},
+        {t:hhmm(s.h-1.25), w:`到${HUB}${MODE==='flight'?'值机安检':'进站安检'}`, d:MODE==='flight'?'柜台':'闸机', s:{cls:'n',t:'推算'}},
+        {t:hhmm(s.h-0.5), w:MODE==='flight'?'值机截止':'停止检票', d:'硬线', s:{cls:'b',t:'推算'}},
+        {t:hhmm(s.h), w:MODE==='flight'?'起飞':'发车', d:`${MODE==='flight'?'直飞':MODE==='train'?'高铁':'自驾'} ${info.to}`, s:{cls:'n',t:'待核'}},
+        {t:hhmm(land), w:'到达', d:`${info.to}${MODE==='flight'?'机场':'车站'}`, s:{cls:'n',t:'待核'}},
+        {t:hhmm(arrive), w:'进市区', d:'打车/公交 35min，短途可扫单车', s:{cls:'n',t:'推算'}}
       ],
       trap: s.brief || `班次还是推算的，<b>把需求发我，我查完填真时刻</b>。`
     };
@@ -1234,26 +1282,37 @@ function buildTrip(info, ai){
     id:'n'+Date.now(), label:`${info.from} → ${info.to}`, date:info.dateShort,
     from:info.from, to:info.to, brief:briefOf(info), plans:plans,
     view:{c:[(A[0]+B[0])/2,(A[1]+B[1])/2], z:z},
-    warn:`<b>这条航线的班次和票价我还没核</b>（直线距离约 ${nos} km）。图上时刻是按典型时段推算的，别据此买票。把刚才那句话发我，我把真实班次、票价、值机截止时间填进来——页面结构不用动。`,
+    warn:`<b>这条线路的班次和票价我还没核</b>（直线距离约 ${nos} km，主要走${MN}）。图上时刻是按典型时段推算的，别据此买票。把刚才那句话发我，我把真实班次、票价、截止时间填进来——页面结构不用动。`,
     generic:true
   };
 }
 
 /* ---- 大模型接入（OpenAI 兼容） ---- */
 const LLM_STORE='tripLLM';
+const BUILTIN_LLM = {
+  base : 'https://text.pollinations.ai',
+  path : '/openai',
+  model: 'openai',
+  key  : '',
+  free : true,
+  builtin: true
+};
 let LLM = null;
 try{ LLM = JSON.parse(localStorage.getItem(LLM_STORE)||'null'); }catch(e){ LLM=null; }
+if(!LLM || (!LLM.key && !LLM.free)) LLM = Object.assign({},BUILTIN_LLM);
 
 function aiSetState(){
   const s = document.getElementById('aiState');
-  s.textContent = (LLM && LLM.key) ? ('已接入 · '+(LLM.model||'')) : '未配置';
-  s.style.color = (LLM && LLM.key) ? '#0a7a55' : '#8b98a5';
+  if(!s) return;
+  const on = !!(LLM && (LLM.key || LLM.free));
+  s.textContent = on ? ((LLM.builtin?'内置免费 · ':'已接入 · ')+(LLM.model||'')) : '未配置';
+  s.style.color = on ? '#0a7a55' : '#8b98a5';
 }
 function aiOpen(){
   const m=document.getElementById('aiModal');
   document.getElementById('aiBase').value  = LLM? (LLM.base||'') : '';
   document.getElementById('aiModel').value = LLM? (LLM.model||'') : '';
-  document.getElementById('aiKey').value   = LLM? (LLM.key||'') : '';
+  document.getElementById('aiKey').value   = (LLM && !LLM.builtin) ? (LLM.key||'') : '';
   m.classList.add('on'); aiSetState();
 }
 function aiBind(){
@@ -1261,31 +1320,34 @@ function aiBind(){
   const c=document.getElementById('aiClose'); if(c) c.onclick=()=>document.getElementById('aiModal').classList.remove('on');
   const s=document.getElementById('aiSave');
   if(s) s.onclick=()=>{
-    const base=document.getElementById('aiBase').value.trim()||'https://api.openai.com/v1';
-    const model=document.getElementById('aiModel').value.trim()||'gpt-4o-mini';
+    const base=document.getElementById('aiBase').value.trim()||BUILTIN_LLM.base;
+    const model=document.getElementById('aiModel').value.trim()||BUILTIN_LLM.model;
     const key=document.getElementById('aiKey').value.trim();
-    if(!key){ alert('Key 不能为空'); return; }
-    LLM={base,model,key};
+    LLM = key ? {base,model,key} : {base,model,free:true};
     localStorage.setItem(LLM_STORE,JSON.stringify(LLM));
     aiSetState(); document.getElementById('aiModal').classList.remove('on');
     document.getElementById('vSub').innerHTML='大模型已接上，说一句就由它编排。';
   };
   const cl=document.getElementById('aiClear');
-  if(cl) cl.onclick=()=>{ LLM=null; localStorage.removeItem(LLM_STORE); aiSetState();
-    document.getElementById('vSub').innerHTML='已清除，回到本地规则引擎。'; };
+  if(cl) cl.onclick=()=>{ LLM=Object.assign({},BUILTIN_LLM); localStorage.removeItem(LLM_STORE); aiSetState();
+    document.getElementById('vSub').innerHTML='已恢复内置免费模型（免 key 公开端点）。'; };
   aiSetState();
 }
 
 async function askLLM(text){
-  if(!LLM || !LLM.key || !LLM.base) return null;
+  if(!LLM || !LLM.base || (!LLM.key && !LLM.free)) return null;
   const today = new Date().toLocaleDateString('sv-SE');
   const sys = `你是行程编排器。把用户的一句话行程需求解析成 JSON，只输出 JSON 本体，不要解释、不要代码块。
 字段与类型：
-from 城市中文；to 城市中文；date 出发日期 YYYY-MM-DD（"明天/后天/本周X"按今天 ${today} 推算）；pax 人数整数(默认1)；bag 布尔(有无托运行李)；deadline 最晚到达时间 HH:MM，没有就空字符串；goal 目的(办事/度假/省钱/赶时间/探亲 等)。
+from 出发城市中文；to 到达城市中文（地点是硬信息，必须尽力识别，识别不出填空字符串）；date 出发日期 YYYY-MM-DD；dateConf 时间置信度，"exact"=用户说了明天/后天/具体日期，"fuzzy"=只说了下周/月底/周末这类模糊说法（你自己取一个合理日期），"none"=完全没提时间（此时 date 留空）；departAt 期望出发钟点 HH:MM，没提就空字符串；pax 人数整数(默认1)；bag 布尔(有无托运行李，没提就 false)；deadline 最晚到达时间 HH:MM，没有就空字符串；goal 目的(办事/度假/省钱/赶时间/探亲 等，没提就空字符串)。
+今天日期 ${today}，星期按中国时区算。
 另有 reasons：4 条中文短理由，各不超过 18 字，依次对应"早班 / 上午班 / 午后班 / 晚班"四条方案，说明这班的取舍。`;
-  const r = await fetch(LLM.base.replace(/\/+$/,'')+'/chat/completions',{
+  const url = LLM.base.replace(/\/+$/,'') + (LLM.path || '/chat/completions');
+  const headers = {'Content-Type':'application/json'};
+  if(LLM.key) headers['Authorization'] = 'Bearer '+LLM.key;
+  const r = await fetch(url,{
     method:'POST',
-    headers:{'Content-Type':'application/json','Authorization':'Bearer '+LLM.key},
+    headers,
     body:JSON.stringify({model:LLM.model,temperature:0.2,
       messages:[{role:'system',content:sys},{role:'user',content:text}]})
   });
@@ -1299,42 +1361,80 @@ from 城市中文；to 城市中文；date 出发日期 YYYY-MM-DD（"明天/后
 }
 
 /* ---- 语音识别 ---- */
-let rec=null, listening=false, buf='', asrDead=false;
+let rec=null, listening=false, buf='', pressAt=0, retryTip='';
 const micEl = ()=>document.getElementById('micBtn');
 
 function renderVChips(info){
+  const when = info.date ? (info.dateShort + (info.dateNote && info.timeConf==='fuzzy' ? ' · '+info.dateNote : '')) : '';
   const items = [
-    {k:'从',v:info.from},{k:'到',v:info.to},{k:'出发',v:info.dateShort},
+    {k:'从',v:info.from,req:1},{k:'到',v:info.to,req:1},{k:'出发',v:when,req:1},
     {k:'人数',v:info.people},{k:'行李',v:info.bag},{k:'最晚到',v:info.deadline},{k:'目的',v:info.goal}
   ];
-  document.getElementById('vChips').innerHTML = items.map(i=>
-    `<span class="${i.v?'ok':'miss'}">${i.k} ${i.v||'待补'}</span>`).join('');
+  document.getElementById('vChips').innerHTML = items.map(i=>{
+    if(i.v) return `<span class="ok">${i.k} ${i.v}</span>`;
+    return i.req ? `<span class="miss">${i.k} 还没说</span>` : `<span class="miss" style="opacity:.55">${i.k} 可选</span>`;
+  }).join('');
+}
+
+let pending=null;
+
+function mergeInfo(base, add){
+  const out = Object.assign({}, base||{}, add||{});
+  ['from','to','date','dateShort','people','bag','deadline','goal','departAt','dateNote'].forEach(k=>{
+    if((add[k]===''||add[k]===undefined) && base && base[k]) out[k]=base[k];
+  });
+  if(add.timeConf==='none' && base && base.timeConf!=='none'){
+    out.timeConf=base.timeConf; out.date=base.date; out.dateShort=base.dateShort; out.dateNote=base.dateNote;
+  }
+  return out;
 }
 
 async function commit(txt){
   if(!txt || !txt.trim()) return;
+  const hi=document.getElementById('vHead'), sub=document.getElementById('vSub');
   let ai=null;
-  if(LLM && LLM.key){
-    const h=document.getElementById('vHead'), s=document.getElementById('vSub');
-    h.textContent='让大模型编排…'; s.textContent='正在解析这句话';
-    try{ ai = await askLLM(txt); s.textContent='模型已回，正在算地图与时间轴'; }
-    catch(e){ s.innerHTML='模型没通（'+e.message+'），这次先用本地规则出方案'; }
+  if(LLM && (LLM.key || LLM.free)){
+    hi.textContent='让大模型编排…'; sub.textContent='正在解析这句话';
+    try{ ai = await askLLM(txt); sub.textContent='模型已回，正在算地图与时间轴'; }
+    catch(e){ sub.innerHTML='模型没通（'+e.message+'），这次先用本地规则出方案'; }
   }
-  const info = parseTrip(txt);
+  let info = parseTrip(txt);
   if(ai){
     if(ai.from && CT[ai.from]) info.from = ai.from;
     if(ai.to   && CT[ai.to])   info.to   = ai.to;
-    if(ai.pax)  info.people = ai.pax + ' 人';
+    if(ai.pax)  info.people = String(ai.pax)+' 人';
     if(typeof ai.bag==='boolean') info.bag = ai.bag ? '有托运' : '无托运';
     if(ai.deadline) info.deadline = String(ai.deadline)+' 前到';
     if(ai.goal) info.goal = ai.goal;
-    if(ai.date) { const d=String(ai.date); info.dateShort = d.length>=10 ? d.slice(5) : d; }
+    if(ai.departAt) info.departAt = String(ai.departAt);
+    if(ai.dateConf==='none'){ info.date=''; info.dateShort=''; info.timeConf='none'; info.dateNote=''; }
+    else if(ai.date && /^\d{4}-\d{2}-\d{2}$/.test(String(ai.date))){
+      info.date=String(ai.date); info.dateShort=info.date.slice(5);
+      info.timeConf = ai.dateConf==='fuzzy' ? 'fuzzy' : 'exact';
+      info.dateNote = ai.dateConf==='fuzzy' ? '按模型推算（可改）' : '';
+    }
   }
+  if(pending) info = mergeInfo(pending, info);
   renderVChips(info);
 
+  // 只有「地点」和「时间」是硬必填，其余缺了不问
   if(!info.from || !info.to){
-    document.getElementById('vHead').textContent = '没听出起点和终点，再说一次';
-    document.getElementById('vSub').innerHTML = `听到的是：<b>${txt}</b>`;
+    pending = info;
+    hi.innerHTML='起点或终点还没听清<em>再说一句就行</em>';
+    sub.innerHTML = `我听到的是：<b>${txt}</b><br>补一句「从哪到哪」，比如「从北京到海口」。`;
+    return;
+  }
+  if(!CT[info.from] || !CT[info.to]){
+    pending = info;
+    const bad = !CT[info.from] ? info.from : info.to;
+    hi.innerHTML='这个城市我还画不了<em>换个大城市试试</em>';
+    sub.innerHTML = `目前收录 50 个主要城市（北京、上海、广州、海口、成都、西安……）。「${bad}」还不在库里。`;
+    return;
+  }
+  if(!info.date){
+    pending = info;
+    hi.innerHTML=`${info.from} → ${info.to}，哪天走？<em>说一句时间就行</em>`;
+    sub.innerHTML='「明天」「下周三」「12月5号」都行，说完我就直接出方案。';
     return;
   }
 
@@ -1345,32 +1445,38 @@ async function commit(txt){
       && (t.date===info.dateShort || !t.date));
 
   if(hit){
-    // 把这次听到的人数/行李/死线/目的写回该行程的需求摘要
     [['人数',info.people],['行李',info.bag],['最晚到',info.deadline],['目的',info.goal]].forEach(([k,val])=>{
       const idx = hit.brief.findIndex(b=>b.k===k);
       if(val && idx>=0) hit.brief[idx].v = val;
     });
-    cur=hit.id; active=''; paint();
-    document.getElementById('vHead').textContent = `已切到「${hit.from} → ${hit.to}」的真实方案`;
-    document.getElementById('vSub').innerHTML = `这趟的班次和票价都核过了，四个方案在下面。`;
+    cur=hit.id; active=''; paint(); pending=null;
+    hi.textContent = `已切到「${hit.from} → ${hit.to}」的真实方案`;
+    sub.innerHTML = `这趟的班次和票价都核过了，四个方案在下面。`;
     return;
   }
 
   const nt = buildTrip(info, ai);
-  TRIPS.push(nt); cur=nt.id; active=''; paint();
-  document.getElementById('vHead').textContent = `${info.from} → ${info.to} 方案已生成`;
-  document.getElementById('vSub').innerHTML = ai
-    ? `大模型编排 + 页面算图。<b>班次与票价仍需实时核实</b>，别直接买票。`
-    : `四个时段各一套，地图、时间轴、体力都算好了。<b>班次待核</b>，发我一句话我去查。`;
+  TRIPS.push(nt); cur=nt.id; active=''; paint(); pending=null;
+  hi.textContent = `${info.from} → ${info.to} 方案已生成`;
+  sub.innerHTML = (info.timeConf==='fuzzy' ? `日期暂按 <b>${info.dateShort}</b> 算，不对再补一句。<br>` : '')
+    + (ai ? `大模型编排 + 页面算图。<b>班次与票价仍需实时核实</b>，别直接买票。`
+          : `四个时段各一套，地图、时间轴、体力都算好了。<b>班次待核</b>，发我一句话我去查。`);
 }
 
 function askType(){
-  const v = prompt('打字说出你的行程，比如：明天从北京去海口，两个人，有托运，中午前到');
-  if(v) commit(v);
+  const bar=document.getElementById('typeBar'), inp=document.getElementById('typeInput');
+  if(!bar || !inp) return;
+  bar.classList.add('on');
+  setTimeout(()=>inp.focus(),60);
+  if(bar.dataset.bind) return;
+  bar.dataset.bind='1';
+  const go=()=>{ const v=inp.value.trim(); if(!v) return; inp.value=''; bar.classList.remove('on'); commit(v); };
+  const btn=document.getElementById('typeGo'); if(btn) btn.onclick=go;
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); go(); } });
 }
 function resetHead(){
   document.getElementById('vHead').innerHTML='按住说话，说一遍行程<em>说完直接出方案</em>';
-  document.getElementById('vSub').textContent='例：明天从北京去海口，两个人，有托运，中午之前到';
+  document.getElementById('vSub').textContent='只要有「从哪到哪 + 哪天」；人数、行李、目的不说也行，缺了我再问你。';
 }
 
 function stopUI(){
@@ -1404,37 +1510,46 @@ function initVoice(){
   };
   rec.onerror = e=>{
     stopUI();
-    asrDead = true;
-    const map={ 'not-allowed':'麦克风被拦：浏览器只给 https 页面麦克风权限',
-                'service-not-allowed':'麦克风被拦：需 https 页面',
-                'network':'语音服务连不上，这台机器可能没有外网通道',
-                'no-speech':'没听到声音' };
-    document.getElementById('vHead').textContent = map[e.error] || ('没听成：'+e.error);
-    document.getElementById('vSub').innerHTML = '点右边「打字」直接说，效果一样。';
-    setTimeout(()=>{ if(!listening) resetHead(); }, 5000);
+    const map={
+      'not-allowed':'麦克风被系统或浏览器拦下了。点「允许」后，再按一次喇叭就行',
+      'service-not-allowed':'麦克风只对 https 页面开放，切到线上地址再试',
+      'network':'语音通道连不上网，再按一次重试，或者点右边「打字」',
+      'no-speech':'这回没听到你说话，再按一次喇叭，按住多说两句',
+      'aborted':'被打断了，再按一次就行'
+    };
+    retryTip = map[e.error] || ('没听成（'+e.error+'），再按一次喇叭');
+    document.getElementById('vHead').innerHTML = '再按一次喇叭' + '<em>' + retryTip + '</em>';
+    document.getElementById('vSub').innerHTML = '说慢一点、按住别松手；也可以点右边「打字」。';
+    setTimeout(()=>{ if(!listening) resetHead(); }, 6000);
   };
 
   const kb = document.getElementById('vkbd');
   if(kb) kb.onclick = askType;
   rec.onend = ()=>{
+    const had = buf.trim();
     stopUI();
-    if(buf.trim()) commit(buf);
-    else if(listening) document.getElementById('vHead').textContent='按住说话，松开我就能收到';
+    if(had) commit(buf);
+    else { document.getElementById('vHead').innerHTML='没收到声音<em>再按一次喇叭，按住说完整一句</em>'; }
   };
 
   const start = ev=>{
     if(ev) ev.preventDefault();
-    if(asrDead){ askType(); return; }
     if(listening) return;
-    buf=''; listening=true;
+    buf=''; retryTip=''; listening=true; pressAt=Date.now();
     m.classList.add('on');
     document.getElementById('vHead').innerHTML='在听…松开就出方案';
     document.getElementById('vSub').textContent='说吧，我在记。';
-    try{ rec.start(); }catch(e){ stopUI(); askType(); }
+    try{ rec.start(); }
+    catch(e){
+      stopUI();
+      document.getElementById('vHead').innerHTML='没启动起来<em>再按一次喇叭</em>';
+      document.getElementById('vSub').innerHTML='麦克风还在上一次的状态里，稍等半秒再按。';
+    }
   };
   const end = ev=>{
     if(ev) ev.preventDefault();
     if(!listening) return;
+    if(Date.now()-pressAt < 600) return;   // 手滑点一下就松，不当成说完了
     try{ rec.stop(); }catch(e){}
   };
 
