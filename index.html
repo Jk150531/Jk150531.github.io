@@ -155,6 +155,7 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
 .seg{position:absolute;top:0;height:100%;border-radius:10px;padding:7px 9px;color:#fff;overflow:hidden;
   display:flex;flex-direction:column;justify-content:center}
 .seg .n{font-size:11px;font-weight:700;white-space:nowrap}
+.seg .sn{display:none;font-size:10px;font-weight:700;white-space:nowrap}
 .seg .m{font-size:9.5px;opacity:.85;white-space:nowrap;margin-top:1px}
 .seg.flight{background:linear-gradient(135deg,#12406e,#245c96)}
 .seg.rail{background:linear-gradient(135deg,#c76a12,#e49335)}
@@ -205,6 +206,25 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
   .step{grid-template-columns:60px 1fr;gap:8px}
   .step .s{grid-column:2;justify-self:start;margin-top:-3px}
   .plan{padding:14px 13px}
+  .voice{gap:10px;padding:12px 13px}
+  .mic{width:64px;height:64px}
+  .mic svg{width:30px;height:30px}
+  .vo .vh{font-size:12.5px;line-height:1.3}
+  .vo .vh em{display:block;margin:3px 0 0;font-size:10px}
+  .vo .vs{font-size:11px;margin-top:3px}
+  .vchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+  .vchips::-webkit-scrollbar{display:none}
+  .vkbd{padding:6px 10px;font-size:11px}
+  .mgrid{gap:6px}
+  .mt{padding:8px 9px 9px}
+  .mt .v{font-size:19px}
+  .mt .k{font-size:9.5px}
+  .mt .k em{display:none}
+  .mt .s{white-space:normal;line-height:1.35;max-height:2.6em;overflow:hidden}
+  .seg{padding:5px 3px;font-size:9px}
+  .seg .n{display:none}
+  .seg .sn{display:block;font-size:9.5px}
+  .tripbar button{padding:4px 9px;font-size:10.5px}
 }
 
 /* 语音入口 */
@@ -228,6 +248,12 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
 .vchips span.ok{background:rgba(10,160,110,.35)}
 .vkbd{border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.1);color:#dbeaf7;font-size:11.5px;border-radius:15px;padding:7px 14px;cursor:pointer;white-space:nowrap;flex:0 0 auto;font-family:inherit;transition:.15s}
 .vkbd:hover{background:rgba(255,255,255,.2)}
+/* 方案出来后把语音入口收成一条，别继续占首屏 */
+.voice.mini{padding:10px 14px;gap:12px}
+.voice.mini .vo .vs{display:none}
+.voice.mini .vchips{display:none}
+.voice.mini .mic{width:54px;height:54px}
+.voice.mini .mic svg{width:26px;height:26px}
 .typebar{display:none;gap:8px;align-items:center;margin:0 0 10px;padding:0 2px}
 .typebar.on{display:flex}
 .typebar input{flex:1 1 auto;min-width:0;background:rgba(255,255,255,.94);border:1px solid rgba(120,190,255,.5);border-radius:10px;padding:9px 12px;font-size:13px;color:#12314f;font-family:inherit;outline:none}
@@ -633,9 +659,11 @@ const PRICE_LIB = {
     ]
   }
 };
-/* 无快照航线的参考价：按经济舱最低舱位/二等座/自驾成本估 */
-function estFare(dist, mode){
-  if(mode==='flight') return Math.round(Math.max(320, dist*0.42)/10)*10;
+/* 无快照航线的参考价：按经济舱最低舱位/二等座/自驾成本估（国际线单独抬价） */
+const INTL_CITIES = ['香港','澳门','台北','东京','大阪','首尔','曼谷','新加坡'];
+function estFare(dist, mode, to){
+  const intl = INTL_CITIES.indexOf(to)>=0;
+  if(mode==='flight') return Math.round(Math.max(intl?900:320, dist*(intl?0.95:0.42))/10)*10;
   if(mode==='train')  return Math.round(Math.max(30,  dist*0.46)/5)*5;
   return Math.round(Math.max(20, dist*1.02));
 }
@@ -1006,9 +1034,14 @@ function renderTimeline(p){
   for(let h=Math.ceil(p.t0);h<=p.t1;h++){
     ticks+=`<div class="tick" style="left:${pos(h)}">${String(h).padStart(2,'0')}</div>`;
   }
-  const segs=p.segments.map(s=>
-    `<div class="seg ${s.cls}" style="left:${pos(s.s)};width:${((s.e-s.s)/span*100).toFixed(3)}%">
-      <div class="n">${s.n}</div><div class="m">${s.m||''}</div></div>`).join('');
+  const mobile = window.innerWidth<=640;
+  const segs=p.segments.map(s=>{
+    const w=(s.e-s.s)/span;
+    const lab=(!mobile || w>0.08)
+      ? `<div class="n">${s.n}</div><div class="sn">${s.sn||s.n}</div>` : '';
+    return `<div class="seg ${s.cls}" style="left:${pos(s.s)};width:${(w*100).toFixed(3)}%">
+      ${lab}<div class="m">${s.m||''}</div></div>`;
+  }).join('');
   const marks=(p.deadmarks||[]).map(m=>
     `<div class="marker" data-label="${m.label}" style="left:${pos(m.at)}"></div>`).join('');
   return `<div class="tl-axis">${ticks}</div><div class="bar"><div class="rail"></div>${segs}${marks}</div>`;
@@ -1285,6 +1318,9 @@ function buildTrip(info, ai){
            : MODE==='train' ? Math.max(1.0, dist/250 + 0.5)
            : Math.max(1.0, dist/85);
   const lib = PRICE_LIB[info.from+'|'+info.to];
+  /* 快照日期必须和你选的日子一致，才算"实查"；不一致只能当参考 */
+  const dateMatch = !!(lib && info.date && info.date===lib.snapDate);
+  const libRef = !!(lib && MODE==='flight');
   let slots = [];
   if(lib && MODE==='flight'){
     const all = lib.flights.slice();
@@ -1305,7 +1341,7 @@ function buildTrip(info, ai){
     }));
     if(slots[0].price===cheapest.price) slots[0].tag = '全天最低价 · '+slots[0].tag;
   } else {
-    const est = estFare(dist, MODE);
+    const est = estFare(dist, MODE, info.to);
     [{h:7.0,eff:12,mode:'taxi',tag:'早班'},{h:10.0,eff:25,mode:'metro',tag:'上午班'},
      {h:14.5,eff:25,mode:'metro',tag:'午后班'},{h:19.0,eff:12,mode:'taxi',tag:'晚班'}].forEach((s,i)=>{
       slots.push({h:s.h, land:s.h+fh, price:Math.round(est*(i===0?1.12:i===2?1:1.06)/5)*5,
@@ -1314,16 +1350,24 @@ function buildTrip(info, ai){
         mode:s.mode, eff:s.eff, tag:s.tag+' · 参考时刻'});
     });
   }
-  // 用户说了大概几点走，就把最贴那个时段排成主选
+  // 时间约束优先过滤，其次按含税总价：主选永远是最便宜（或你指定时段里最便宜的那班）
+  let dh = null;
   if(info.departAt && /^\d{1,2}:\d{2}$/.test(info.departAt)){
-    const dh = (+info.departAt.slice(0,2)) + (+info.departAt.slice(3,5))/60;
-    slots.sort((a,b)=>Math.abs(a.h-dh)-Math.abs(b.h-dh));
-    slots[0].tag = slots[0].tag + ` · 最贴你定的 ${info.departAt}`;
-  } else if(slots.length>1){
-    // 没定时间：主选保留最低价，其余按含税总价升序
-    const head = slots[0];
-    const rest = slots.slice(1).sort((a,b)=>a.price-b.price);
-    slots = [head].concat(rest);
+    dh = (+info.departAt.slice(0,2)) + (+info.departAt.slice(3,5))/60;
+  }
+  if(dh !== null){
+    /* 你定了钟点：只把"窗内最便宜"那班顶上来当主选，其余仍按含税总价升序 */
+    const inWin = slots.filter(s=>Math.abs(s.h-dh)<=2.5).sort((a,b)=>a.price-b.price);
+    if(inWin.length){
+      const head = inWin[0];
+      head.tag = head.tag + ` · 最贴你定的 ${info.departAt}`;
+      const rest = slots.filter(s=>s!==head).sort((a,b)=>a.price-b.price);
+      slots = [head].concat(rest);
+    } else {
+      slots = slots.slice().sort((a,b)=>a.price-b.price);
+    }
+  } else {
+    slots = slots.slice().sort((a,b)=>a.price-b.price);
   }
   const pillNames = ['主选','备选 A','备选 B','备选 C'];
   const plans = slots.map((s,i)=>{
@@ -1345,13 +1389,12 @@ function buildTrip(info, ai){
       sub:`市区 → ${s.mode==='taxi'?'打车去':'地铁/公交去'}${HUB} → ${s.exact?(s.no+' '+(s.stop===0?'直飞':'中转'+s.stop+'次')):('按 '+hhmm(s.h)+' 时段出行')} → ${info.to} → 到站按需打车/公交/单车`,
       metric:{time:totalTxt, timeNote:`${hhmm(out)} → ${hhmm(arrive)}`, money:moneyVal, moneyNote:moneyNote,
               effort:s.eff, effortNote:`步行 500m · 换乘 ${MODE==='flight'?1:2} 次${s.mode==='taxi'?' · 打车代步':' · 含地铁换乘'}`},
-      verdict: (ai && ai.reasons && ai.reasons[i]) ? {cls:'good', text:String(ai.reasons[i]).slice(0,24)}
-        : {cls: s.exact?'good':'tight',
-           text: !s.exact ? '参考价 · 要查实' : (i===0 ? '全天最低价' : (s.stop===0 ? '直飞 · 少折腾' : '中转 · 更便宜'))},
-      aiNote: (ai && ai.reasons && ai.reasons[i]) ? String(ai.reasons[i]).slice(0,24) : '',
+      verdict: {cls: s.exact?'good':'tight',
+           text: !s.exact ? '参考价 · 要查实' : (i===0 ? '最低价' : (s.stop===0 ? '直飞 · 少折腾' : '中转 · 更便宜'))},
+      aiNote: '',
       chips:[{t:(s.exact?s.no+' · '+s.dep+'–'+s.arr:'时段参考 '+hhmm(s.h)),c:s.exact?'verified':'calc'},
              {t:'接驳：打车/地铁/公交/单车',c:'calc'},
-             {t:(s.exact?('含税 ¥'+s.price+' · '+lib.checkedAt+' 实查'):('参考 ¥'+s.price+' · 未实查')),c:s.exact?'verified':'unk'}],
+             {t:(s.exact?('含税 ¥'+s.price+' · '+lib.checkedAt+(dateMatch?' 实查':'（11-30 班次）')):('参考 ¥'+s.price+' · 未实查')),c:s.exact?'verified':'unk'}],
       mainRoute:`${info.from} → ${info.to}`,
       sideTitle:'', sideSub:'',
       summary:[
@@ -1369,11 +1412,11 @@ function buildTrip(info, ai){
       ], near:[],
       t0:Math.floor(out)-0.3, t1:Math.ceil(arrive)+0.2,
       segments:[
-        {s:out, e:s.h-1.25, cls:(s.mode==='taxi'?'taxi':'metro'), n:s.mode==='taxi'?'打车':'地铁/公交', m:`去${HUB} ${Math.round(feed*60)}min`},
-        {s:s.h-1.25, e:s.h-0.5, cls:'metro', n:MODE==='flight'?'值机安检':'进站安检', m:MODE==='flight'?'柜台':'闸机'},
-        {s:s.h-0.5, e:s.h, cls:'spare', n:MODE==='flight'?'候机 30min':'候车 30min', m:MODE==='flight'?'登机口':'检票口'},
-        {s:s.h, e:land, cls:'flight', n:MODE==='flight'?'直飞':MODE==='train'?'高铁':'自驾', m:`${hhmm(s.h)} → ${hhmm(land)}`},
-        {s:land, e:arrive, cls:'taxi', n:'进市区', m:'打车/公交 35min'}
+        {s:out, e:s.h-1.25, cls:(s.mode==='taxi'?'taxi':'metro'), n:s.mode==='taxi'?'打车':'地铁/公交', sn:s.mode==='taxi'?'打车':'地铁', m:`去${HUB} ${Math.round(feed*60)}min`},
+        {s:s.h-1.25, e:s.h-0.5, cls:'metro', n:MODE==='flight'?'值机安检':'进站安检', sn:MODE==='flight'?'值机':'进站', m:MODE==='flight'?'柜台':'闸机'},
+        {s:s.h-0.5, e:s.h, cls:'spare', n:MODE==='flight'?'候机 30min':'候车 30min', sn:MODE==='flight'?'候机':'候车', m:MODE==='flight'?'登机口':'检票口'},
+        {s:s.h, e:land, cls:'flight', n: s.exact?(s.stop===0?'直飞':'中转'):(MODE==='flight'?'飞行':MODE==='train'?'高铁':'自驾'), sn: s.exact?(s.stop===0?'直飞':'中转'):(MODE==='flight'?'飞行':MODE==='train'?'高铁':'自驾'), m:`${hhmm(s.h)} → ${hhmm(land)}${s.exact&&s.stop?' · 中转'+s.stop+'次':''}`},
+        {s:land, e:arrive, cls:'taxi', n:'进市区', sn:'进市', m:'打车/公交 35min'}
       ],
       deadmarks:[{at:s.h-0.5, label:`${hhmm(s.h-0.5)} ${MODE==='flight'?'值机':'停止检票'}截止`}],
       steps:[
@@ -1385,7 +1428,7 @@ function buildTrip(info, ai){
         {t:hhmm(arrive), w:'进市区', d:'打车/公交 35min，短途可扫单车', s:{cls:'n',t:'推算'}}
       ],
       trap: s.brief || (s.exact
-        ? `已实查：${s.no}，${s.dep} 起飞 / ${s.arr} 落地，含税最低 ¥${s.price}（${s.note}）。价格随时浮动，下单前再看一眼余票。`
+        ? `${dateMatch?'已实查':'参考（'+lib.snapDate+' 实查）'}：${s.no}，${s.dep} 起飞 / ${s.arr} 落地，含税最低 ¥${s.price}（${s.note}）。${dateMatch?'价格随时浮动，下单前再看一眼余票。':'你选的日子不是 '+lib.snapDate+'，这组班次只作参考，要当天的准价得重查一次。'}`
         : `这条线的票价还没实查，上面是${MODE==='flight'?'经济舱最低舱位':MODE==='train'?'二等座':'油费+过路'}的参考价，<b>发我一句我查真实最低价</b>。`)
     };
   });
@@ -1393,11 +1436,13 @@ function buildTrip(info, ai){
   const nos = Math.round(dist);
   const z = dist>2200? 3.5 : dist>1200? 4.5 : dist>600? 5.5 : 6.5;
   return {
-    id:'n'+Date.now(), label:`${info.from} → ${info.to}${lib?' · 实查价':''}`, date:info.dateShort,
+    id:'n'+Date.now(), label:`${info.from} → ${info.to}${lib?(dateMatch?' · 实查价':' · '+lib.snapDate.slice(5)+'实查'):''}`, date:info.dateShort, exactDate:dateMatch,
     from:info.from, to:info.to, brief:briefOf(info), plans:plans,
     view:{c:[(A[0]+B[0])/2,(A[1]+B[1])/2], z:z},
     warn: lib
-      ? `<b>票价已实查</b>（${lib.src} ${lib.checkedAt}）：${lib.snapDate} ${info.from}→${info.to} 共 ${lib.flights.length} 班，含税最低 ¥${lib.flights.slice().sort((a,b)=>a.price-b.price)[0].price}，最高 ¥${lib.flights.slice().sort((a,b)=>b.price-a.price)[0].price}。四套方案按含税总价从低到高排，主选就是当天最便宜那班；要赶时间就点直飞那套。`
+      ? (dateMatch
+        ? `<b>票价已实查</b>（${lib.src} ${lib.checkedAt}）：${lib.snapDate} ${info.from}→${info.to} 共 ${lib.flights.length} 班，含税最低 ¥${lib.flights.slice().sort((a,b)=>a.price-b.price)[0].price}，最高 ¥${lib.flights.slice().sort((a,b)=>b.price-a.price)[0].price}。四套方案按含税总价从低到高排，主选就是当天最便宜那班；要赶时间就点直飞那套。`
+        : `<b>注意：这组价格是 ${lib.snapDate} 的实查结果</b>（${lib.src} ${lib.checkedAt}，含税最低 ¥${lib.flights.slice().sort((a,b)=>a.price-b.price)[0].price}）。你要的是 <b>${info.date}</b>，当天的票价我还没查，下面四套只能用 11-30 的真实班次和价格当参考，<b>要准价得再查一次</b>。`)
       : `<b>这条线路的票价我还没实查</b>（直线距离约 ${nos} km，主要走${MN}）。上面金额是按最低舱位估的参考价，时刻是按典型时段推的。<b>把目的地和日期发我，我把真实班次和最低价填进来</b>。`,
     generic: !lib,
   };
@@ -1457,16 +1502,22 @@ async function askLLM(text){
 字段与类型：
 from 出发城市中文；to 到达城市中文（地点是硬信息，必须尽力识别，识别不出填空字符串）；date 出发日期 YYYY-MM-DD；dateConf 时间置信度，"exact"=用户说了明天/后天/具体日期，"fuzzy"=只说了下周/月底/周末这类模糊说法（你自己取一个合理日期），"none"=完全没提时间（此时 date 留空）；departAt 期望出发钟点 HH:MM，没提就空字符串；pax 人数整数，用户没提人数就填 0（不要默认 1）；bag 布尔(有无托运行李，没提就 false)；deadline 最晚到达时间 HH:MM，没有就空字符串；goal 目的(办事/度假/省钱/赶时间/探亲 等，没提就空字符串)。
 今天日期 ${today}，星期按中国时区算。
-另有 reasons：4 条中文短理由，各不超过 18 字，依次对应"早班 / 上午班 / 午后班 / 晚班"四条方案，说明这班的取舍。`;
+另有 reasons：4 条中文短理由，各不超过 18 字，依次对应"主选 / 备选 A / 备选 B / 备选 C"四套方案（这四套按含税总价从低到高排，主选就是最便宜那班）。`;
   const url = LLM.base.replace(/\/+$/,'') + (LLM.path || '/chat/completions');
   const headers = {'Content-Type':'application/json'};
   if(LLM.key) headers['Authorization'] = 'Bearer '+LLM.key;
-  const r = await fetch(url,{
-    method:'POST',
-    headers,
-    body:JSON.stringify({model:LLM.model,temperature:0.2,
-      messages:[{role:'system',content:sys},{role:'user',content:text}]})
-  });
+  const ctl = new AbortController();
+  const tid = setTimeout(()=>ctl.abort(), 3500);
+  let r;
+  try{
+    r = await fetch(url,{
+      method:'POST',
+      headers,
+      signal:ctl.signal,
+      body:JSON.stringify({model:LLM.model,temperature:0.2,
+        messages:[{role:'system',content:sys},{role:'user',content:text}]})
+    });
+  } finally { clearTimeout(tid); }
   if(!r.ok) throw new Error('接口返回 '+r.status);
   const j = await r.json();
   let s = (j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';
@@ -1517,7 +1568,7 @@ async function commit(txt){
   if(LLM && (LLM.key || LLM.free)){
     hi.textContent='让大模型编排…'; sub.textContent='正在解析这句话';
     try{ ai = await askLLM(txt); sub.textContent='模型已回，正在算地图与时间轴'; }
-    catch(e){ sub.innerHTML='模型没通（'+e.message+'），这次先用本地规则出方案'; }
+    catch(e){ sub.innerHTML='模型这次没赶上（超时或无网络），改由本地规则出方案，结果一样。'; }
   }
   await geoReady(1800);
   let info = parseTrip(txt);
@@ -1525,7 +1576,7 @@ async function commit(txt){
     if(ai.from && CT[ai.from]) info.from = ai.from;
     if(ai.to   && CT[ai.to])   info.to   = ai.to;
     if(ai.pax)  info.people = String(ai.pax)+' 人';
-    if(typeof ai.bag==='boolean') info.bag = ai.bag ? '有托运' : '无托运';
+    if(ai.bag === true) info.bag = '有托运';   /* 没说 ≠ 没有：false 不再当成"无托运" */
     if(ai.deadline) info.deadline = String(ai.deadline)+' 前到';
     if(ai.goal) info.goal = ai.goal;
     if(ai.departAt) info.departAt = String(ai.departAt);
@@ -1567,6 +1618,28 @@ async function commit(txt){
   }
   /* 时间和地点是硬信息，其余不追问：没说几点按最便宜/最早排，没说人数按 1 人 */
   if(!info.people) info.people = '1 人';
+
+  /* 日期已经过去：改按明天算，并明确说出来 */
+  const nowD = new Date();
+  const todayStr = `${nowD.getFullYear()}-${pad2(nowD.getMonth()+1)}-${pad2(nowD.getDate())}`;
+  let pastTip = '';
+  if(info.date && info.date < todayStr){
+    const tm = new Date(Date.now()+864e5);
+    pastTip = `你说的 ${info.dateShort} 已经过了，改按明天 ${pad2(tm.getMonth()+1)}-${pad2(tm.getDate())} 算。`;
+    info.date = `${tm.getFullYear()}-${pad2(tm.getMonth()+1)}-${pad2(tm.getDate())}`;
+    info.dateShort = `${pad2(tm.getMonth()+1)}-${pad2(tm.getDate())}`;
+    info.timeConf = 'fuzzy'; info.dateNote = '原日期已过，改按明天（可改）';
+  }
+
+  /* 说了起点但我认不出（比如"海淀"）：明说出来，不悄悄换成默认城市 */
+  let fromTip = '';
+  const cleanTxt = txt.replace(/今天|明天|后天|大后天|下周|本周|这周|月底|下个?月|周[一二三四五六日天]/g,'');
+  const rfm = cleanTxt.match(/(?:从|在)([\u4e00-\u9fa5]{2,4})(?:出发|走|到|去|飞|往)/)
+           || cleanTxt.replace(/[\s，,。、；;！!？?]/g,'').match(/^([\u4e00-\u9fa5]{2,4})(?:到|去|飞|往)/);
+  if(rfm && rfm[1] && !CT[rfm[1]] && rfm[1] !== info.from){
+    fromTip = `「${rfm[1]}」不在我收录的 50 个城市里，起点先按 <b>${info.from}</b> 算；说个城市名会更准。`;
+  }
+
   asked = {};
   renderVChips(info);
 
@@ -1586,17 +1659,23 @@ async function commit(txt){
     });
     cur=hit.id; active=''; paint(); pending=null;
     hi.textContent = `已切到「${hit.from} → ${hit.to}」的真实方案`;
+    const ve0=document.querySelector('.voice'); if(ve0) ve0.classList.add('mini');
     sub.innerHTML = `这趟的班次和票价都核过了，四个方案在下面。`;
     return;
   }
 
   const nt = buildTrip(info, ai);
   TRIPS.push(nt); cur=nt.id; active=''; paint(); pending=null;
-  hi.textContent = `${info.from} → ${info.to} 方案已生成`;
-  sub.innerHTML = (info.timeConf==='fuzzy' ? `日期暂按 <b>${info.dateShort}</b> 算，不对再补一句。<br>` : '')
+  const ve1=document.querySelector('.voice'); if(ve1) ve1.classList.add('mini');
+  hi.textContent = `${info.from}→${info.to} 已出方案`;
+  sub.innerHTML = (pastTip?'<b>'+pastTip+'</b><br>':'')
+    + (fromTip?fromTip+'<br>':'')
+    + (info.timeConf==='fuzzy' && !pastTip ? `日期暂按 <b>${info.dateShort}</b> 算，不对再补一句。<br>` : '')
     + (nt.generic
         ? `四个时段各一套，地图、时间轴、体力都算好了。<b>票价按最低舱位估了参考价</b>，要真实最低价发我一句我查实。`
-        : `四个时段按含税总价从低到高排，<b>主选就是当天最便宜那班</b>，票价已实查。`);
+        : (nt.exactDate
+          ? `四个时段按含税总价从低到高排，<b>主选就是最便宜那班</b>，票价已实查。`
+          : `主选仍是这组里最便宜那班，但价格是 ${(PRICE_LIB[info.from+'|'+info.to]||{}).snapDate||'上一次'} 的实查结果，<b>你选的日子还得再查一次</b>。`));
 }
 
 /* ---- 语音：用系统自带的语音输入（手机键盘麦克风 / 电脑 Win+H），网页里不下载模型 ---- */
@@ -1627,6 +1706,7 @@ function showTypeHint(){
 function askType(){
   const bar=document.getElementById('typeBar'), inp=document.getElementById('typeInput');
   if(!bar || !inp) return;
+  const vv=document.querySelector('.voice'); if(vv) vv.classList.remove('mini');
   bar.classList.add('on');
   showTypeHint();
   inp.focus();
@@ -1646,10 +1726,10 @@ function askType(){
 function resetHead(){
   document.getElementById('vHead').innerHTML='说一遍行程<em>点开就能说</em>';
   document.getElementById('vSub').innerHTML = SR
-    ? '按一下喇叭直接说：「从北京到海口，11月30号早上8点，两个人」。地点和日期必须有，人数没说我会问。'
+    ? '按一下喇叭直接说：「从北京到海口，11月30号早上8点，两个人」。地点和日期是必须的，人数没说按 1 人算。'
     : (IS_MOBILE
-      ? '这个内置浏览器不给网页录音权限，所以点喇叭后请用键盘右下角 🎤 说一句。被拒了不是坏了，再点一次喇叭就行。'
-      : '这个内置浏览器不给网页录音权限，所以点喇叭后请按 Win+H 说一句。没听到不会变成打字，再按一次喇叭重说。');
+      ? '这个内置浏览器不给网页录音权限。点喇叭会打开输入框：用键盘右下角 🎤 说，或直接打字，说完点「出方案」。'
+      : '这个内置浏览器不给网页录音权限。点喇叭会打开输入框：按 Win+H 说，或直接打字，说完回车。');
 }
 
 function setListening(on, msg, tone){
@@ -1676,6 +1756,7 @@ function initVoice(){
   const stop=()=>{ try{ rec && rec.stop(); }catch(e){} };
   const start=()=>{
     if(listening){ stop(); return; }
+    const vv=document.querySelector('.voice'); if(vv) vv.classList.remove('mini');
     got=''; errMsg='';
     try{ rec=new SR(); }catch(e){ askType(); return; }
     rec.lang='zh-CN'; rec.interimResults=true; rec.continuous=false; rec.maxAlternatives=1;
@@ -1721,8 +1802,11 @@ geoReady();
   const t = buildTrip(info, null);
   if(!t) return;
   t.id='seedlib';
+  t.warn = `<b>这是 ${lib.snapDate} 的实查样例</b>（${lib.src} ${lib.checkedAt}，含税最低 ¥${lib.flights.slice().sort((a,b)=>a.price-b.price)[0].price}）。<b>说一句你的出发日期和目的地，我按那天重排；当天的票价要再查一次才算数</b>。`;
   const i = TRIPS.findIndex(x=>x.id==='hk');
   if(i>=0) TRIPS.splice(i,1);
+  const j = TRIPS.findIndex(x=>x.id==='jp');   /* 旧的大阪示例跟当前行程无关，删掉 */
+  if(j>=0) TRIPS.splice(j,1);
   TRIPS.unshift(t); cur='seedlib';
 })();
 const QS = new URLSearchParams(location.search).get('q');
