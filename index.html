@@ -163,6 +163,25 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
 .tlegend{display:flex;flex-wrap:wrap;gap:4px 11px;margin-top:8px;font-size:9.5px;color:#5a6b7b;line-height:1.6}
 .tlegend span{display:flex;align-items:center;gap:4px;white-space:nowrap}
 .tlegend i{width:6px;height:6px;border-radius:2px;display:inline-block}
+
+/* 竖向行程单：左时刻、中连线、右动作与时长 */
+.vtl{margin-top:12px;padding-top:6px;border-top:1px solid var(--line)}
+.vstep{display:grid;grid-template-columns:54px 22px minmax(0,1fr);column-gap:9px;align-items:stretch;padding-top:8px}
+.vstep.last{padding-bottom:4px}
+.vt{font-family:"JetBrains Mono",monospace;font-size:13px;font-weight:700;line-height:20px;letter-spacing:-.4px;color:var(--ink);align-self:start}
+.vrail{position:relative;min-height:46px;height:100%}
+.vdot{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:9px;height:9px;border-radius:50%;
+  box-shadow:0 0 0 2.5px #fff,0 0 0 3.5px rgba(13,26,38,.05)}
+.vline{position:absolute;top:17px;bottom:-12px;left:50%;transform:translateX(-50%);width:2px;opacity:.5;border-radius:2px}
+.vrow{display:flex;align-items:baseline;justify-content:flex-start;gap:9px}
+.vw{font-size:12.5px;font-weight:600;line-height:1.5;color:var(--ink);min-width:0}
+.vlen{font-family:"JetBrains Mono",monospace;font-size:9.5px;color:#9aa8b6;white-space:nowrap;flex:0 0 auto;letter-spacing:-.2px}
+.vd{font-size:10px;color:var(--ink2);line-height:1.5;margin-top:1px}
+.vs{font-size:9.5px;padding:1px 7px;border-radius:20px;white-space:nowrap;flex:0 0 auto;align-self:center}
+.vs.ok{background:#eaf7f1;color:#0a7a55}
+.vs.n{background:#f2f5f9;color:#5a6b7b}
+.vs.w{background:#fff5e6;color:#a9660a}
+.vs.b{background:#fdecef;color:#b3112b}
 .seg.flight{background:linear-gradient(135deg,#12406e,#245c96)}
 .seg.rail{background:linear-gradient(135deg,#c76a12,#e49335)}
 .seg.metro{background:linear-gradient(135deg,#0a8f63,#31b889)}
@@ -340,6 +359,11 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
   .mt.effort .v{font-size:17px}
   .mt.effort .s{white-space:nowrap;overflow:hidden}
   .wline .wt{font-size:11px;flex:1 1 180px}
+  .vstep{grid-template-columns:46px 18px minmax(0,1fr);column-gap:7px;padding-top:7px}
+  .vt{font-size:12px}
+  .vw{font-size:12px}
+  .vrail{min-height:42px}
+  .vs{font-size:9px;padding:1px 6px}
 }
 /* 语音入口 */
 </style>
@@ -1102,33 +1126,46 @@ function renderSum(p){
       <div class="v ${s.c||''}">${s.v}</div><div class="s">${s.s}</div></div>`).join('');
 }
 
+/* 时间轴：竖向行程单，一行一个动作，左边时刻、中间连线、右边时长与状态
+   结构参照 12306 经停站、航旅纵横的行程条：从上往下读就是当天的时间顺序 */
+const VT_COL={flight:'#12406e',rail:'#d9791a',metro:'#0aa06e',taxi:'#7c4dd6',walk:'#8b98a5',spare:'#0aa06e',spareTight:'#b8790d'};
+function h2n(t){
+  const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));
+  return m ? (+m[1])+(+m[2])/60 : null;
+}
 function renderTimeline(p){
-  const span=p.t1-p.t0, pos=x=>((x-p.t0)/span*100).toFixed(3)+'%';
-  let ticks='';
-  for(let h=Math.ceil(p.t0);h<=p.t1;h++){
-    ticks+=`<div class="tick" style="left:${pos(h)}">${String(h).padStart(2,'0')}</div>`;
-  }
-  const mobile = window.innerWidth<=640;
-  const segs=p.segments.map(s=>{
-    const w=(s.e-s.s)/span;
-    const tiny = w < 0.07;                     /* 太窄的段只放短标签，别塞满文字 */
-    const showLab = mobile ? (w>0.08) : true;
-    const lab = !showLab ? ''
-      : (tiny ? `<div class="sn">${s.sn||s.n}</div>`
-              : `<div class="n">${s.n}</div><div class="sn">${s.sn||s.n}</div>`);
-    const m = (tiny || mobile) ? '' : `<div class="m">${s.m||''}</div>`;
-    return `<div class="seg ${s.cls} ${tiny?'tiny':''}" style="left:${pos(s.s)};width:${(w*100).toFixed(3)}%">
-      ${lab}${m}</div>`;
+  let list=(p.steps||[]).slice();
+  /* 步骤里可能夹着"提示行"导致钟点乱序，按时间稳一遍 */
+  list=list.map((s,i)=>({s,i,t:h2n(s.t)})).sort((a,b)=>
+        (a.t==null||b.t==null) ? a.i-b.i : (a.t-b.t || a.i-b.i)).map(x=>x.s);
+  if(!list.length) return '';
+  const rows=list.map((s,i)=>{
+    const t0=h2n(s.t);
+    const t1=i<list.length-1 ? h2n(list[i+1].t) : null;
+    let dur=(t0!=null&&t1!=null) ? (t1-t0) : null;
+    if(dur!=null && dur<=0) dur=null;
+    /* 边界时刻归到后一段，别让 06:30 还染着打车的颜色 */
+    let seg=null;
+    for(const g of (p.segments||[])){
+      if(t0!=null && t0>=g.s-0.02 && t0<g.e-0.001){ seg=g; break; }
+    }
+    if(!seg) seg=(p.segments||[]).find(g=>t0!=null && t0>=g.s-0.03 && t0<=g.e+0.03);
+    const col=VT_COL[(seg&&seg.cls)||'walk']||'#8b98a5';
+    const sc=(s.s&&s.s.cls)||'n';
+    const last=i===list.length-1;
+    return `<div class="vstep${last?' last':''}">
+      <div class="vt">${s.t}</div>
+      <div class="vrail">
+        <span class="vdot" style="background:${col}"></span>
+        ${last?'':`<span class="vline" style="background:${col}"></span>`}
+      </div>
+      <div class="vbody">
+        <div class="vrow"><span class="vw">${s.w}</span>${dur!=null?`<span class="vlen">${fmtDur(dur)}</span>`:''}<span class="vs ${sc}">${(s.s&&s.s.t)||''}</span></div>
+        ${s.d?`<div class="vd">${s.d}</div>`:''}
+      </div>
+    </div>`;
   }).join('');
-  const marks=(p.deadmarks||[]).map(m=>
-    `<div class="marker" data-label="${m.label}" style="left:${pos(m.at)}"></div>`).join('');
-  /* 手机上色块窄到放不下字，补一行图例，别让人猜颜色 */
-  const SEGC={flight:'#12406e',rail:'#d9791a',metro:'#0aa06e',taxi:'#7c4dd6',walk:'#8b98a5',spare:'#0aa06e',spareTight:'#b8790d'};
-  const legend = mobile
-    ? `<div class="tlegend">${p.segments.map(s=>
-        `<span><i style="background:${SEGC[s.cls]||'#8b98a5'}"></i>${s.sn||s.n} ${fmtDur(Math.max(0.02,s.e-s.s))}</span>`).join('')}</div>`
-    : '';
-  return `<div class="tl-axis">${ticks}</div><div class="bar"><div class="rail"></div>${segs}${marks}</div>${legend}`;
+  return `<div class="vtl">${rows}</div>`;
 }
 
 function renderSteps(p){
@@ -1155,7 +1192,6 @@ function renderPlan(p){
         <div class="verdict ${p.verdict.cls}">${p.verdict.text}</div>
       </div>
       ${renderTimeline(p)}
-      ${renderSteps(p)}
       <div class="trap"><div>⚑</div><div class="tx">切换条件：${p.trap}</div></div>
     </div>`;
 }
