@@ -131,6 +131,7 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
 /* 方案卡 */
 .plan{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:18px 20px;margin-top:0}
 .ph{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.phr{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .ph .l{display:flex;gap:11px;align-items:flex-start}
 .ph .idx{font-family:"JetBrains Mono",monospace;font-size:22px;font-weight:600;color:#c3ceda;line-height:1}
 .ph .tt{font-size:17.5px;font-weight:800;letter-spacing:-.2px}
@@ -170,9 +171,9 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
 .vstep.last{padding-bottom:4px}
 .vt{font-family:"JetBrains Mono",monospace;font-size:13px;font-weight:700;line-height:20px;letter-spacing:-.4px;color:var(--ink);align-self:start}
 .vrail{position:relative;min-height:46px;height:100%}
-.vdot{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:9px;height:9px;border-radius:50%;
-  box-shadow:0 0 0 2.5px #fff,0 0 0 3.5px rgba(13,26,38,.05)}
-.vline{position:absolute;top:17px;bottom:-12px;left:50%;transform:translateX(-50%);width:2px;opacity:.5;border-radius:2px}
+.vdot{position:absolute;top:2px;left:50%;transform:translateX(-50%);width:15px;height:15px;
+  display:flex;align-items:center;justify-content:center;z-index:2}
+.vline{position:absolute;top:19px;bottom:-10px;left:50%;transform:translateX(-50%);width:2px;opacity:.42;border-radius:2px}
 .vrow{display:flex;align-items:baseline;justify-content:flex-start;gap:9px}
 .vw{font-size:12.5px;font-weight:600;line-height:1.5;color:var(--ink);min-width:0}
 .vlen{font-family:"JetBrains Mono",monospace;font-size:9.5px;color:#9aa8b6;white-space:nowrap;flex:0 0 auto;letter-spacing:-.2px}
@@ -182,6 +183,30 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
 .vs.n{background:#f2f5f9;color:#5a6b7b}
 .vs.w{background:#fff5e6;color:#a9660a}
 .vs.b{background:#fdecef;color:#b3112b}
+/* 登机牌式概览条：左出发、中虚线航段、右到达 */
+.board{margin-top:12px;border:1px solid #e6ecf3;border-radius:13px;padding:11px 14px 9px;
+  background:linear-gradient(180deg,#fbfcfe,#f4f8fc)}
+.brow{display:flex;align-items:center;gap:10px}
+.bend{display:flex;flex-direction:column;gap:2px;flex:0 0 auto;min-width:58px}
+.bend b{font-family:"JetBrains Mono",monospace;font-size:20px;font-weight:700;letter-spacing:-.8px;
+  color:var(--ink);line-height:1.05}
+.bend span{font-size:10.5px;color:var(--ink2);white-space:nowrap}
+.bend.r{text-align:right}
+.bmid{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.bmid .dl{display:flex;align-items:center;gap:5px;width:100%}
+.bmid .dl i{flex:1;height:1px;background:repeating-linear-gradient(90deg,#c4d2e0 0 5px,transparent 5px 9px)}
+.bmid .pl{flex:0 0 auto;color:var(--flight);display:flex;transform:rotate(90deg);margin:0 3px}
+.bmid .pl svg{width:19px;height:19px}
+.bmid em{font-style:normal;font-size:10px;color:var(--ink2);white-space:nowrap}
+.bfoot{margin-top:8px;padding-top:7px;border-top:1px dashed #e2e9f1;display:flex;flex-wrap:wrap;gap:4px 10px;
+  font-size:10px;color:var(--ink2);align-items:center}
+.bfoot .bp{font-family:"JetBrains Mono",monospace;color:var(--ink);font-weight:600}
+.bfoot .btag{margin-left:auto;background:#eaf7f1;color:#0a7a55;border-radius:20px;padding:1px 8px;font-size:9.5px}
+/* 复制行程 */
+.copybtn{border:1px solid #d8e2ec;background:#fff;color:var(--ink2);font-size:11px;padding:5px 11px;
+  border-radius:20px;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.copybtn:hover{border-color:#b9cadd;color:var(--ink)}
+.copybtn.on{border-color:#0aa06e;color:#0a7a55;background:#eaf7f1}
 .seg.flight{background:linear-gradient(135deg,#12406e,#245c96)}
 .seg.rail{background:linear-gradient(135deg,#c76a12,#e49335)}
 .seg.metro{background:linear-gradient(135deg,#0a8f63,#31b889)}
@@ -364,6 +389,12 @@ body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-s
   .vw{font-size:12px}
   .vrail{min-height:42px}
   .vs{font-size:9px;padding:1px 6px}
+  /* 手机端把方案切换条吸在顶部，滚到时间轴也一直看得到价格 */
+  #tripbar{position:sticky;top:0;z-index:30;margin:0 0 9px;padding:7px 0 8px;
+    background:rgba(242,244,247,.93);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  .bend b{font-size:17px}
+  .bmid em{font-size:9.5px}
+  .phr{flex-direction:row;align-items:center;gap:8px}
 }
 /* 语音入口 */
 </style>
@@ -1129,6 +1160,94 @@ function renderSum(p){
 /* 时间轴：竖向行程单，一行一个动作，左边时刻、中间连线、右边时长与状态
    结构参照 12306 经停站、航旅纵横的行程条：从上往下读就是当天的时间顺序 */
 const VT_COL={flight:'#12406e',rail:'#d9791a',metro:'#0aa06e',taxi:'#7c4dd6',walk:'#8b98a5',spare:'#0aa06e',spareTight:'#b8790d'};
+
+/* 每一步配一个图形符号：光有颜色不够，图形能让人不读字也知道在干什么 */
+function iconSVG(k){
+  const P={
+    car:'<path d="M2.2 9.4V7.4L3.6 4.4h8.8l1.4 3v2"/><path d="M2.2 9.4h11.6"/><circle cx="4.6" cy="10.6" r="1.1"/><circle cx="11.4" cy="10.6" r="1.1"/>',
+    train:'<rect x="3.8" y="2.2" width="8.4" height="8.8" rx="2.2"/><path d="M5.8 5h4.4"/><circle cx="6.2" cy="8.8" r=".7"/><circle cx="9.8" cy="8.8" r=".7"/><path d="M4.8 13.6l1.3-2.6M11.2 13.6l-1.3-2.6"/>',
+    bus:'<rect x="2.4" y="3" width="11.2" height="7.8" rx="1.7"/><path d="M2.4 7h11.2"/><circle cx="5" cy="12.6" r="1"/><circle cx="11" cy="12.6" r="1"/>',
+    walk:'<circle cx="8.6" cy="3.2" r="1.5"/><path d="M8.6 5.2l-.4 3.2 1.6 2 1.2 2.8M8.2 8.4l-2.2 1.2-1 3.2M8.4 6.4l2.4 1.2"/>',
+    ticket:'<rect x="2.2" y="3.4" width="11.6" height="9.2" rx="1.6"/><path d="M4.8 6.4h6.4M4.8 9.2h3.8"/>',
+    planeUp:'<path d="M8 13.6V3.2"/><path d="M4.2 6.8L8 3l3.8 3.8"/><path d="M4.6 13.8h6.8"/>',
+    planeDown:'<path d="M8 2.4V12.8"/><path d="M4.2 9.2L8 13l3.8-3.8"/><path d="M4.6 2.3h6.8"/>',
+    city:'<path d="M2.2 13V6h4.2V13M8.6 13V3h4.6V13"/><path d="M1.6 13h12.4"/><path d="M3.9 8.2h.8M3.9 10.4h.8M10.4 5.6h.9M10.4 8h.9M10.4 10.4h.9"/>',
+    bed:'<path d="M2.2 12V7.8h11.6V12"/><path d="M2.2 10.4h11.6"/><path d="M4.4 7.8V6h3.8v1.8"/>',
+    clock:'<circle cx="8" cy="8" r="5.4"/><path d="M8 4.9V8.2l2.2 1.5"/>',
+    pin:'<path d="M8 13.8s3.8-4 3.8-6.8a3.8 3.8 0 1 0-7.6 0c0 2.8 3.8 6.8 3.8 6.8z"/><circle cx="8" cy="6.9" r="1.3"/>'
+  };
+  return '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" '
+       + 'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (P[k]||P.pin) + '</svg>';
+}
+function iconFor(s){
+  const w=(s&&s.w)||'';
+  if(/起飞/.test(w)) return 'planeUp';
+  if(/到达|落地|抵达/.test(w)) return 'planeDown';
+  if(/截止|关闭|打烊/.test(w)) return 'clock';
+  if(/值机|安检|登机|候机|检票/.test(w)) return 'ticket';
+  if(/地铁|高铁|动车|火车|城际|磁悬浮/.test(w)) return 'train';
+  if(/公交|大巴|巴士|班车|专线/.test(w)) return 'bus';
+  if(/步行|走路|徒步|骑行/.test(w)) return 'walk';
+  if(/打车|出租|网约|自驾|开车/.test(w)) return 'car';
+  if(/进市区|市区|进城|到家|到酒店|到站/.test(w)) return 'city';
+  if(/酒店|住宿|睡|入住|过夜/.test(w)) return 'bed';
+  return 'pin';
+}
+
+/* 登机牌：出发时刻 / 城市 —— 虚线航段 + 飞行时长 —— 到达时刻 / 城市 */
+function renderBoard(p){
+  const pins=p.pins||[];
+  if(pins.length<2 || p.kind==='参考价' || !p.kind) return '';
+  const a=pins[0], b=pins[pins.length-1];
+  const fs=(p.segments||[]).find(g=>g.cls==='flight');
+  const fly=fs?fmtDur(fs.e-fs.s):'';
+  const st=(p.steps||[]).find(x=>/起飞|发车/.test(x.w||''));
+  const note=(st&&st.d)||'';
+  const price=((p.chips||[]).map(c=>c.t).find(t=>/¥/.test(t))||'').replace(/\s*·.*$/,'');
+  return `<div class="board">
+    <div class="brow">
+      <div class="bend"><b>${a.tm}</b><span>${a.code}</span></div>
+      <div class="bmid">
+        <div class="dl"><i></i><span class="pl">${iconSVG('planeUp')}</span><i></i></div>
+        <em>${p.kind}${fly?' · 飞行 '+fly:''}</em>
+      </div>
+      <div class="bend r"><b>${b.tm}</b><span>${b.code}</span></div>
+    </div>
+    <div class="bfoot">
+      <span class="bp">${p.code}</span>
+      ${note?`<span>${note.replace(p.code,'').replace(/^·\s*/,'')}</span>`:''}
+      ${price?`<span class="btag">${price}</span>`:''}
+    </div>
+  </div>`;
+}
+
+/* 一键复制成能直接发微信的纯文字行程 */
+function planText(p){
+  const m=p.metric||{};
+  const L=[p.title];
+  L.push(`${m.timeNote||''} · 门到门 ${m.time||''} · 含税 ¥${m.money||''}`);
+  L.push('');
+  (p.steps||[]).forEach(s=>L.push(`${s.t}  ${s.w}${s.d?'  '+s.d:''}`));
+  if(p.trap) L.push('', '注意：'+String(p.trap).replace(/<[^>]+>/g,''));
+  return L.join('\n');
+}
+function copyActive(btn){
+  const T=trip(); const pl=T.plans.find(x=>x.id===active)||T.plans[0];
+  const txt=planText(pl);
+  const done=()=>{ const t0=btn.textContent; btn.classList.add('on'); btn.textContent='✓ 已复制';
+                   setTimeout(()=>{ btn.classList.remove('on'); btn.textContent=t0; },1600); };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done).catch(()=>fallbackCopy(txt,done));
+  } else fallbackCopy(txt,done);
+}
+function fallbackCopy(txt,done){
+  const ta=document.createElement('textarea');
+  ta.value=txt; ta.style.position='fixed'; ta.style.left='-9999px';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); done(); }catch(e){}
+  document.body.removeChild(ta);
+}
+
 function h2n(t){
   const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));
   return m ? (+m[1])+(+m[2])/60 : null;
@@ -1156,7 +1275,7 @@ function renderTimeline(p){
     return `<div class="vstep${last?' last':''}">
       <div class="vt">${s.t}</div>
       <div class="vrail">
-        <span class="vdot" style="background:${col}"></span>
+        <span class="vdot" style="color:${col}">${iconSVG(iconFor(s))}</span>
         ${last?'':`<span class="vline" style="background:${col}"></span>`}
       </div>
       <div class="vbody">
@@ -1189,8 +1308,12 @@ function renderPlan(p){
             <div class="chips">${chips}</div>
           </div>
         </div>
-        <div class="verdict ${p.verdict.cls}">${p.verdict.text}</div>
+        <div class="phr">
+          <div class="verdict ${p.verdict.cls}">${p.verdict.text}</div>
+          <button class="copybtn" onclick="copyActive(this)" title="复制成纯文字行程，可直接发微信">⧉ 复制行程</button>
+        </div>
       </div>
+      ${renderBoard(p)}
       ${renderTimeline(p)}
       <div class="trap"><div>⚑</div><div class="tx">切换条件：${p.trap}</div></div>
     </div>`;
@@ -1976,3 +2099,4 @@ else{
 </script>
 </body>
 </html>
+
