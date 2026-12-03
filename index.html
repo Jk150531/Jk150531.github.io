@@ -1962,8 +1962,8 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
 
 function typeHintText(){
   return IS_MOBILE
-    ? '点键盘右下角的 🎤 说话（有些输入法长按空格也能说），说完点「出方案」'
-    : '按 Win+H 打开系统听写，说完点「出方案」；不想说就直接打字';
+    ? '键盘右下角 🎤 可以直接说，或者打字后点「出方案」'
+    : '直接打字，按回车就出方案；想说话就按 Win+H 听写';
 }
 
 function showTypeHint(){
@@ -1973,7 +1973,7 @@ function showTypeHint(){
   if(!h){
     h = document.createElement('div');
     h.id = 'typeHint';
-    h.style.cssText = 'display:none;margin:-4px 0 10px;padding:9px 12px;border-radius:10px;background:#0d2540;color:#dceaf7;font-size:12px;line-height:1.6;box-shadow:0 6px 18px rgba(13,37,64,.18)';
+    h.style.cssText = 'display:none;margin:-2px 0 9px;padding:7px 11px;border-radius:9px;background:#f3f7fc;color:#4a6a86;font-size:11.5px;line-height:1.55;border:1px solid #e2ecf7';
     bar.parentNode.insertBefore(h, bar.nextSibling);
   }
   h.innerHTML = '🎤 ' + typeHintText();
@@ -1987,7 +1987,7 @@ function askType(){
   bar.classList.add('on');
   showTypeHint();
   inp.focus();
-  setTimeout(()=>{ try{ inp.focus(); }catch(e){} }, 120);
+  setTimeout(()=>{ try{ inp.focus(); inp.scrollIntoView({block:'center'}); }catch(e){} }, 120);
   if(bar.dataset.bind) return;
   bar.dataset.bind='1';
   const go=()=>{
@@ -2020,13 +2020,14 @@ function setListening(on, msg, tone){
 }
 
 function initVoice(){
+  const kb=document.getElementById('vkbd');
+  /* 「打字」按钮任何时候都要能用：先绑死，避免被下面的录音分支覆盖成“开始录音” */
+  if(kb) kb.onclick = askType;
   const m = micEl();
   if(!m) return;
-  const kb=document.getElementById('vkbd');
   if(!SR){
     // 内置浏览器没有语音接口：走系统输入法麦克风，识别失败不改成纯打字
     m.addEventListener('click', e=>{ e.preventDefault(); askType(); });
-    if(kb) kb.onclick = askType;
     return;
   }
   let rec=null, listening=false, got='', timer=0, errMsg='';
@@ -2062,7 +2063,6 @@ function initVoice(){
     timer=setTimeout(()=>{ if(listening && !got) stop(); }, 12000);
   };
   m.addEventListener('click', e=>{ e.preventDefault(); start(); });
-  if(kb) kb.onclick = start;
 }
 
 /* 启动 */
